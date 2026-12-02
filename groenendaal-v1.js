@@ -1,0 +1,721 @@
+/*!
+ * Landgoed Groenendaal — site script v1
+ * Webflow site · GSAP 3.15 + ScrollTrigger + Lenis 1.3 (loaded with `defer` before this file)
+ * All behaviour is driven by data- attributes; see README.md for the full list.
+ */
+(function () {
+  'use strict';
+
+  var NS = '[groenendaal]';
+  var html = document.documentElement;
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var lenis = null;
+
+  function safe(name, fn) {
+    try { fn(); } catch (err) { console.warn(NS, name + ' failed:', err); }
+  }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function num(v, fallback) { var n = parseFloat(v); return isNaN(n) ? fallback : n; }
+  function hasGsap() { return typeof window.gsap !== 'undefined'; }
+  function isDesigner() { return html.classList.contains('wf-design-mode') || !!document.querySelector('.w-editor'); }
+
+  /* ------------------------------------------------------------------ *
+   * Layout options: remove layouts a component variant has hidden,
+   * so no double sliders / reveals / listeners are initialised.
+   * ------------------------------------------------------------------ */
+  function layoutOptions() {
+    $$('[data-layout-option]').forEach(function (el) {
+      if (getComputedStyle(el).display === 'none') el.remove();
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Lenis smooth scroll, synced with ScrollTrigger
+   * ------------------------------------------------------------------ */
+  function smoothScroll() {
+    if (reduceMotion || typeof window.Lenis === 'undefined' || !hasGsap()) return;
+    lenis = new window.Lenis({ lerp: 0.11, wheelMultiplier: 1, autoRaf: false });
+    window.lenis = lenis;
+    if (window.ScrollTrigger) lenis.on('scroll', window.ScrollTrigger.update);
+    gsap.ticker.add(function (time) { lenis.raf(time * 1000); });
+    gsap.ticker.lagSmoothing(0);
+
+    // In-page anchors through Lenis (offset for the fixed header)
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest('a[href^="#"]');
+      if (!a) return;
+      var id = a.getAttribute('href');
+      if (id.length < 2) return;
+      var target = document.querySelector(id);
+      if (!target) return;
+      e.preventDefault();
+      lenis.scrollTo(target, { offset: -headerOffset() });
+      history.replaceState(null, '', id);
+    });
+  }
+  function headerOffset() {
+    var nav = document.querySelector('[data-nav]');
+    return nav ? nav.offsetHeight + 16 : 0;
+  }
+  function stopScroll() { if (lenis) lenis.stop(); else document.body.style.overflow = 'hidden'; }
+  function startScroll() { if (lenis) lenis.start(); else document.body.style.overflow = ''; }
+
+  /* ------------------------------------------------------------------ *
+   * Reveal on scroll (Osmo "Elements Reveal on Scroll" pattern)
+   * data-reveal-group           container; direct children stagger in
+   * data-reveal-group-nested    child container whose own children stagger
+   * data-stagger="100"  data-distance="2em"  data-start="top 82%"  data-ignore
+   * ------------------------------------------------------------------ */
+  function revealChildren(el) {
+    var out = [];
+    Array.prototype.forEach.call(el.children, function (child) {
+      if (child.hasAttribute('data-ignore')) return;
+      // Webflow component slots render as display:contents wrappers: pierce them
+      if (getComputedStyle(child).display === 'contents') { out = out.concat(revealChildren(child)); return; }
+      out.push(child);
+    });
+    return out;
+  }
+  function reveal() {
+    var groups = $$('[data-reveal-group]');
+    if (!groups.length || reduceMotion || !hasGsap() || !window.ScrollTrigger) { html.classList.remove('lg-reveal'); return; }
+    gsap.registerPlugin(ScrollTrigger);
+
+    groups.forEach(function (group) {
+      var stagger = num(group.getAttribute('data-stagger'), 90) / 1000;
+      var distance = group.getAttribute('data-distance') || '1.75em';
+      var start = group.getAttribute('data-start') || 'top 82%';
+      var items = [];
+      revealChildren(group).forEach(function (child) {
+        if (child.hasAttribute('data-reveal-group-nested')) items = items.concat(revealChildren(child));
+        else items.push(child);
+      });
+      if (!items.length) return;
+      gsap.set(items, { autoAlpha: 0, y: distance });
+      ScrollTrigger.create({
+        trigger: group,
+        start: start,
+        once: true,
+        onEnter: function () {
+          gsap.to(items, { autoAlpha: 1, y: 0, duration: 0.9, ease: 'expo.out', stagger: stagger, clearProps: 'transform,opacity,visibility' });
+        }
+      });
+    });
+    html.classList.remove('lg-reveal');
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Navigation: scrolled state + full-screen menu with hover visuals
+   * [data-nav]                    header (gets data-nav-scrolled="true|false")
+   * [data-menu-toggle]            open/close buttons (both burger and "Sluiten")
+   * [data-menu]                   overlay (data-menu-state="open|closed")
+   * [data-menu-link="bruiloft"]   menu item; hover/focus shows [data-menu-visual="bruiloft"]
+   * ------------------------------------------------------------------ */
+  function navigation() {
+    var nav = document.querySelector('[data-nav]');
+    if (nav) {
+      var setScrolled = function () { nav.setAttribute('data-nav-scrolled', window.scrollY > 40 ? 'true' : 'false'); };
+      setScrolled();
+      window.addEventListener('scroll', setScrolled, { passive: true });
+    }
+
+    var menu = document.querySelector('[data-menu]');
+    var toggles = $$('[data-menu-toggle]');
+    if (!menu || !toggles.length) return;
+    var lastFocus = null;
+    menu.setAttribute('data-menu-state', 'closed');
+    menu.setAttribute('aria-hidden', 'true');
+    toggles.forEach(function (t) { t.setAttribute('aria-expanded', 'false'); });
+
+    function setOpen(open) {
+      menu.setAttribute('data-menu-state', open ? 'open' : 'closed');
+      menu.setAttribute('aria-hidden', open ? 'false' : 'true');
+      html.classList.toggle('lg-menu-open', open);
+      toggles.forEach(function (t) { t.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+      if (open) {
+        lastFocus = document.activeElement;
+        stopScroll();
+        if (hasGsap() && !reduceMotion) {
+          gsap.fromTo(menu, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.4, ease: 'power2.out' });
+          gsap.fromTo($$('[data-menu-link]', menu), { y: '0.6em', autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.7, ease: 'expo.out', stagger: 0.04, delay: 0.05 });
+        }
+        var first = menu.querySelector('[data-menu-link]') || menu.querySelector('a, button');
+        if (first) first.focus({ preventScroll: true });
+      } else {
+        startScroll();
+        if (hasGsap() && !reduceMotion) gsap.to(menu, { autoAlpha: 0, duration: 0.3, ease: 'power2.in', onComplete: function () { gsap.set(menu, { clearProps: 'opacity,visibility' }); } });
+        if (lastFocus) lastFocus.focus({ preventScroll: true });
+      }
+    }
+    toggles.forEach(function (t) {
+      t.addEventListener('click', function (e) {
+        e.preventDefault();
+        setOpen(menu.getAttribute('data-menu-state') !== 'open');
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && menu.getAttribute('data-menu-state') === 'open') setOpen(false);
+    });
+    // close when a link inside the menu navigates within the page
+    $$('a', menu).forEach(function (a) { a.addEventListener('click', function () { if (a.getAttribute('href').charAt(0) === '#') setOpen(false); }); });
+
+    // hover visuals
+    var visuals = $$('[data-menu-visual]', menu);
+    if (!visuals.length) return;
+    function show(key) {
+      var found = false;
+      visuals.forEach(function (v) {
+        var on = v.getAttribute('data-menu-visual') === key;
+        v.classList.toggle('is-active', on);
+        if (on) found = true;
+      });
+      $$('[data-menu-link]', menu).forEach(function (l) { l.classList.toggle('is-active', l.getAttribute('data-menu-link') === key); });
+      return found;
+    }
+    var current = $$('[data-menu-link]', menu).filter(function (l) { return l.getAttribute('href') === location.pathname; })[0];
+    show(current ? current.getAttribute('data-menu-link') : visuals[0].getAttribute('data-menu-visual'));
+    $$('[data-menu-link]', menu).forEach(function (l) {
+      var key = l.getAttribute('data-menu-link');
+      l.addEventListener('mouseenter', function () { show(key); });
+      l.addEventListener('focus', function () { show(key); });
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Seasons block (home): auto-select the current season
+   * [data-seasons]                section; gets data-season="spring|summer|autumn|winter"
+   * [data-season-tab="summer"]    tab button   [data-season-panel="summer"] panel
+   * [data-season-now]             label, filled with "Nu: <tab label>" (keeps the prefix text before ':')
+   * ------------------------------------------------------------------ */
+  function currentSeason(d) {
+    var m = (d || new Date()).getMonth(); // meteorological seasons
+    if (m >= 2 && m <= 4) return 'spring';
+    if (m >= 5 && m <= 7) return 'summer';
+    if (m >= 8 && m <= 10) return 'autumn';
+    return 'winter';
+  }
+  function seasons() {
+    $$('[data-seasons]').forEach(function (section) {
+      var tabs = $$('[data-season-tab]', section);
+      var panels = $$('[data-season-panel]', section);
+      if (!tabs.length) return;
+      var now = section.getAttribute('data-season-force') || currentSeason();
+      section.setAttribute('data-season', now);
+      var nowLabel = section.querySelector('[data-season-now]');
+      var nowTab = tabs.filter(function (t) { return t.getAttribute('data-season-tab') === now; })[0];
+      if (nowLabel && nowTab) {
+        var prefix = (nowLabel.textContent.split(':')[0] || 'Nu').trim();
+        nowLabel.textContent = prefix + ': ' + nowTab.textContent.trim().toLowerCase();
+      }
+      function select(key, animate) {
+        tabs.forEach(function (t) {
+          var on = t.getAttribute('data-season-tab') === key;
+          t.classList.toggle('is-active', on);
+          t.setAttribute('aria-selected', on ? 'true' : 'false');
+          t.setAttribute('tabindex', on ? '0' : '-1');
+        });
+        panels.forEach(function (p) {
+          var on = p.getAttribute('data-season-panel') === key;
+          p.hidden = !on;
+          if (on && animate && hasGsap() && !reduceMotion) gsap.fromTo(p, { autoAlpha: 0, y: '0.75em' }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'expo.out' });
+        });
+      }
+      tabs.forEach(function (t, i) {
+        t.setAttribute('role', 'tab');
+        t.addEventListener('click', function (e) { e.preventDefault(); select(t.getAttribute('data-season-tab'), true); });
+        t.addEventListener('keydown', function (e) {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          e.preventDefault();
+          var dir = (e.key === 'ArrowDown' || e.key === 'ArrowRight') ? 1 : -1;
+          var next = tabs[(i + dir + tabs.length) % tabs.length];
+          next.focus(); select(next.getAttribute('data-season-tab'), true);
+        });
+      });
+      select(nowTab ? now : tabs[0].getAttribute('data-season-tab'), false);
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Horizontal card slider (home "Gelegenheden")
+   * [data-slider] > [data-slider-track] (overflow-x scroll + snap in CSS)
+   * [data-slider-prev] / [data-slider-next]  — greyed out at start/end
+   * ------------------------------------------------------------------ */
+  function sliders() {
+    $$('[data-slider]').forEach(function (slider) {
+      var track = slider.querySelector('[data-slider-track]');
+      if (!track) return;
+      var prev = slider.querySelector('[data-slider-prev]');
+      var next = slider.querySelector('[data-slider-next]');
+      function step() {
+        var item = track.firstElementChild;
+        while (item && getComputedStyle(item).display === 'contents') item = item.firstElementChild;
+        var gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+        return item ? item.getBoundingClientRect().width + gap : track.clientWidth * 0.8;
+      }
+      function update() {
+        var max = track.scrollWidth - track.clientWidth - 2;
+        [[prev, track.scrollLeft <= 2], [next, track.scrollLeft >= max]].forEach(function (p) {
+          if (!p[0]) return;
+          p[0].classList.toggle('is-disabled', p[1]);
+          p[0].setAttribute('aria-disabled', p[1] ? 'true' : 'false');
+        });
+      }
+      if (prev) prev.addEventListener('click', function (e) { e.preventDefault(); track.scrollBy({ left: -step(), behavior: reduceMotion ? 'auto' : 'smooth' }); });
+      if (next) next.addEventListener('click', function (e) { e.preventDefault(); track.scrollBy({ left: step(), behavior: reduceMotion ? 'auto' : 'smooth' }); });
+      track.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      update();
+
+      // mouse drag (touch uses native scrolling)
+      var down = false, startX = 0, startLeft = 0, moved = false;
+      track.addEventListener('pointerdown', function (e) {
+        if (e.pointerType !== 'mouse') return;
+        down = true; moved = false; startX = e.clientX; startLeft = track.scrollLeft;
+        track.classList.add('is-dragging');
+      });
+      window.addEventListener('pointermove', function (e) {
+        if (!down) return;
+        var dx = e.clientX - startX;
+        if (Math.abs(dx) > 4) moved = true;
+        track.scrollLeft = startLeft - dx;
+      });
+      window.addEventListener('pointerup', function () { if (!down) return; down = false; track.classList.remove('is-dragging'); });
+      track.addEventListener('click', function (e) { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+      track.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Accordion (FAQ) — one open at a time unless data-accordion-multiple="true"
+   * [data-accordion] > [data-accordion-item] > [data-accordion-toggle] + [data-accordion-content]
+   * data-accordion-open on an item = open on load. Content stays visible in the Designer.
+   * ------------------------------------------------------------------ */
+  function accordions() {
+    $$('[data-accordion]').forEach(function (acc, ai) {
+      var multiple = acc.getAttribute('data-accordion-multiple') === 'true';
+      var items = $$('[data-accordion-item]', acc);
+      function set(item, open, animate) {
+        var toggle = item.querySelector('[data-accordion-toggle]');
+        var content = item.querySelector('[data-accordion-content]');
+        if (!toggle || !content) return;
+        item.setAttribute('data-accordion-state', open ? 'open' : 'closed');
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (!animate || !hasGsap() || reduceMotion) {
+          content.style.height = open ? 'auto' : '0px';
+          content.style.overflow = 'hidden';
+          return;
+        }
+        gsap.to(content, { height: open ? 'auto' : 0, duration: 0.5, ease: 'expo.out', overwrite: true, onComplete: function () { if (window.ScrollTrigger) ScrollTrigger.refresh(); } });
+      }
+      items.forEach(function (item, i) {
+        var toggle = item.querySelector('[data-accordion-toggle]');
+        var content = item.querySelector('[data-accordion-content]');
+        if (!toggle || !content) return;
+        var id = 'lg-acc-' + ai + '-' + i;
+        content.id = content.id || id;
+        toggle.setAttribute('aria-controls', content.id);
+        if (toggle.tagName !== 'BUTTON') { toggle.setAttribute('role', 'button'); toggle.setAttribute('tabindex', '0'); }
+        set(item, item.hasAttribute('data-accordion-open'), false);
+        function flip(e) {
+          if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          var open = item.getAttribute('data-accordion-state') !== 'open';
+          if (open && !multiple) items.forEach(function (other) { if (other !== item && other.getAttribute('data-accordion-state') === 'open') set(other, false, true); });
+          set(item, open, true);
+        }
+        toggle.addEventListener('click', flip);
+        if (toggle.tagName !== 'BUTTON') toggle.addEventListener('keydown', flip);
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Interactive floor plan
+   * [data-floorplan]  (optional data-floorplan-default="verweyzaal")
+   *   [data-room="verweyzaal"]          clickable room in the plan
+   *   [data-room-item="verweyzaal"]     CMS item in the side panel (only the active one shows)
+   * ------------------------------------------------------------------ */
+  function floorplans() {
+    $$('[data-floorplan]').forEach(function (plan) {
+      var rooms = $$('[data-room]', plan);
+      var items = $$('[data-room-item]', plan);
+      if (!rooms.length) return;
+      function select(key, animate) {
+        rooms.forEach(function (r) {
+          var on = r.getAttribute('data-room') === key;
+          r.classList.toggle('is-active', on);
+          r.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        items.forEach(function (it) {
+          var on = it.getAttribute('data-room-item') === key;
+          it.hidden = !on;
+          if (on && animate && hasGsap() && !reduceMotion) gsap.fromTo(it, { autoAlpha: 0, y: '0.75em' }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'expo.out' });
+        });
+      }
+      rooms.forEach(function (r) {
+        var key = r.getAttribute('data-room');
+        var hasItem = !items.length || items.some(function (it) { return it.getAttribute('data-room-item') === key; });
+        if (!hasItem) { r.classList.add('is-static'); return; }
+        if (r.tagName !== 'BUTTON' && r.tagName !== 'A') { r.setAttribute('role', 'button'); r.setAttribute('tabindex', '0'); }
+        r.addEventListener('click', function (e) { e.preventDefault(); select(key, true); });
+        r.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(key, true); } });
+      });
+      if (items.length) {
+        var def = plan.getAttribute('data-floorplan-default') || items[0].getAttribute('data-room-item');
+        select(def, false);
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Agenda: hide events that have ended, cap the number shown,
+   * and hide the whole block when nothing is left (CMS can also switch it off).
+   * [data-agenda] (data-agenda-max="3")  >  items with data-event-end="2026-12-09"
+   * ------------------------------------------------------------------ */
+  function agenda() {
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    $$('[data-agenda]').forEach(function (block) {
+      var max = num(block.getAttribute('data-agenda-max'), 0);
+      var shown = 0;
+      $$('[data-event-end]', block).forEach(function (item) {
+        var raw = (item.getAttribute('data-event-end') || '').trim();
+        var end = raw ? new Date(raw) : null;
+        var past = end && !isNaN(end) && end < today;
+        var host = item.closest('.w-dyn-item') || item;
+        if (past || (max && shown >= max)) { host.remove(); return; }
+        shown++;
+      });
+      // nothing upcoming → CSS hides the block ([data-agenda-empty="true"])
+      if (!shown) block.setAttribute('data-agenda-empty', 'true');
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Job list on a job page: hide the job you are on
+   * [data-jobs-exclude-current] list; items are links to /vacatures/<slug>
+   * ------------------------------------------------------------------ */
+  function jobs() {
+    $$('[data-jobs-exclude-current]').forEach(function (list) {
+      $$('a[href]', list).forEach(function (a) {
+        if (a.pathname.replace(/\/$/, '') === location.pathname.replace(/\/$/, '')) {
+          var host = a.closest('.w-dyn-item') || a;
+          host.remove();
+        }
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Table of contents for the legal page
+   * [data-toc] (empty list; template link = first child, optional)  ·  [data-toc-source] rich text
+   * ------------------------------------------------------------------ */
+  function slugify(s) {
+    return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+  function toc() {
+    var list = document.querySelector('[data-toc]');
+    var source = document.querySelector('[data-toc-source]');
+    if (!list || !source) return;
+    var heads = $$('h2', source);
+    if (!heads.length) return;
+    var template = list.querySelector('a');
+    var tpl = template ? template.cloneNode(true) : null;
+    list.innerHTML = '';
+    var links = heads.map(function (h) {
+      h.id = h.id || slugify(h.textContent);
+      var a = tpl ? tpl.cloneNode(true) : document.createElement('a');
+      a.href = '#' + h.id;
+      a.textContent = h.textContent;
+      a.classList.remove('is-active');
+      list.appendChild(a);
+      return a;
+    });
+    if (!window.ScrollTrigger) { links[0].classList.add('is-active'); return; }
+    heads.forEach(function (h, i) {
+      ScrollTrigger.create({
+        trigger: h, start: 'top 40%', end: function () { return heads[i + 1] ? 'top 40%' : 'bottom top'; },
+        endTrigger: heads[i + 1] || source,
+        onToggle: function (self) { if (self.isActive) links.forEach(function (l, j) { l.classList.toggle('is-active', j === i); }); }
+      });
+    });
+    links[0].classList.add('is-active');
+  }
+
+  /* ------------------------------------------------------------------ *
+   * GoTable: load the reservation widget only when someone clicks
+   * <a data-gotable href="https://…fallback booking page…">
+   * The widget script URL goes in data-gotable-src on <html> (site head) or on the link.
+   * ------------------------------------------------------------------ */
+  function gotable() {
+    var links = $$('[data-gotable]');
+    if (!links.length) return;
+    var loading = null;
+    function load(src) {
+      if (loading) return loading;
+      loading = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = src; s.async = true;
+        s.onload = resolve; s.onerror = reject;
+        document.body.appendChild(s);
+      });
+      return loading;
+    }
+    links.forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        var src = a.getAttribute('data-gotable-src') || html.getAttribute('data-gotable-src');
+        var open = window.GoTable && typeof window.GoTable.open === 'function';
+        if (!src && !open) return; // no widget configured: follow the link (booking page)
+        e.preventDefault();
+        var go = function () {
+          if (window.GoTable && typeof window.GoTable.open === 'function') window.GoTable.open();
+          else window.open(a.href, a.target || '_self');
+        };
+        if (open) go(); else load(src).then(go, function () { window.open(a.href, '_self'); });
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Wedding moments — showcase slider
+   * [data-showcase]
+   *   [data-showcase-list]                       infinite loop track (CMS list)
+   *     [data-showcase-item]                     one moment (CMS item)
+   *       [data-showcase-frame]                  cover image wrapper (click target)
+   *       [data-showcase-title] [data-showcase-subtitle]
+   *       [data-showcase-gallery] > img          moment photos (multi-image field), hidden
+   *       [data-showcase-details]                optional extra text for the details slot, hidden
+   *   [data-showcase-bar]                        hint bar under the loop
+   *   [data-showcase-viewer]                     opened state (hidden until a moment is clicked)
+   *     [data-showcase-viewer-track]             filled with the moment's photos
+   *     [data-showcase-current]  [data-showcase-close]  [data-showcase-prev]  [data-showcase-next]
+   *     [data-showcase-slot="details"]           filled with the moment's details
+   * Drag, wheel/trackpad and page scroll move the loop; click opens a moment; Esc closes.
+   * ------------------------------------------------------------------ */
+  function showcase() {
+    if (!hasGsap()) return;
+    $$('[data-showcase]').forEach(function (root) {
+      var list = root.querySelector('[data-showcase-list]');
+      var viewer = root.querySelector('[data-showcase-viewer]');
+      if (!list) return;
+      var originals = $$('[data-showcase-item]', list);
+      if (!originals.length) return;
+      // the CMS wrapper (.w-dyn-items) is the moving track when present
+      var track = list.querySelector('.w-dyn-items') || list;
+      var itemsHost = function (el) { return el.closest('.w-dyn-item') || el; };
+
+      // clone the set until it is at least 2× the viewport wide → seamless wrap
+      var hosts = originals.map(itemsHost);
+      var setWidth = function () {
+        var first = hosts[0].getBoundingClientRect();
+        var last = hosts[hosts.length - 1].getBoundingClientRect();
+        var gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+        return last.right - first.left + gap;
+      };
+      var w = setWidth();
+      if (w <= 0) return;
+      var copies = Math.max(1, Math.ceil((window.innerWidth * 2) / w));
+      for (var c = 0; c < copies; c++) {
+        hosts.forEach(function (h) {
+          var clone = h.cloneNode(true);
+          clone.setAttribute('aria-hidden', 'true');
+          $$('a, button, [tabindex]', clone).forEach(function (f) { f.setAttribute('tabindex', '-1'); });
+          track.appendChild(clone);
+        });
+      }
+      track.style.willChange = 'transform';
+      var x = 0, velocity = reduceMotion ? 0 : -0.35, target = velocity, isOpen = false;
+      var wrap = function (v) { w = w || setWidth(); return gsap.utils.wrap(-w, 0, v); };
+      var setX = gsap.quickSetter(track, 'x', 'px');
+
+      // drift + inertia
+      var dragging = false, lastX = 0, dragVel = 0, movedPx = 0;
+      gsap.ticker.add(function () {
+        if (isOpen) return;
+        if (!dragging) { velocity += (target - velocity) * 0.06; x += velocity; }
+        x = wrap(x);
+        setX(x);
+      });
+      window.addEventListener('resize', function () { w = setWidth(); });
+
+      // pointer drag
+      list.addEventListener('pointerdown', function (e) {
+        if (isOpen) return;
+        dragging = true; movedPx = 0; lastX = e.clientX; dragVel = 0;
+        list.classList.add('is-dragging');
+      });
+      window.addEventListener('pointermove', function (e) {
+        if (!dragging) return;
+        var dx = e.clientX - lastX; lastX = e.clientX;
+        movedPx += Math.abs(dx); dragVel = dx; x += dx;
+      });
+      window.addEventListener('pointerup', function () {
+        if (!dragging) return;
+        dragging = false; list.classList.remove('is-dragging');
+        velocity = dragVel; // fling, eases back to drift
+      });
+      list.addEventListener('dragstart', function (e) { e.preventDefault(); });
+      // horizontal wheel / trackpad over the loop
+      list.addEventListener('wheel', function (e) {
+        if (isOpen || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+        e.preventDefault(); velocity = -e.deltaX * 0.35;
+      }, { passive: false });
+      // page scroll nudges the loop
+      if (window.ScrollTrigger && !reduceMotion) {
+        ScrollTrigger.create({
+          trigger: root, start: 'top bottom', end: 'bottom top',
+          onUpdate: function (self) { if (!dragging && !isOpen) velocity = gsap.utils.clamp(-18, 18, -self.getVelocity() / 140) + target; }
+        });
+      }
+
+      if (!viewer) return;
+      var vTrack = viewer.querySelector('[data-showcase-viewer-track]');
+      var current = viewer.querySelector('[data-showcase-current]');
+      var detailsSlot = viewer.querySelector('[data-showcase-slot="details"]');
+      var prevBtn = viewer.querySelector('[data-showcase-prev]');
+      var nextBtn = viewer.querySelector('[data-showcase-next]');
+      var closeBtn = viewer.querySelector('[data-showcase-close]');
+      var index = 0, slides = [], openedFrom = null;
+      viewer.hidden = true;
+
+      function goTo(i, animate) {
+        if (!slides.length) return;
+        index = gsap.utils.clamp(0, slides.length - 1, i);
+        var offset = slides[index].offsetLeft - slides[0].offsetLeft;
+        gsap.to(vTrack, { x: -offset, duration: animate && !reduceMotion ? 0.9 : 0, ease: 'expo.out' });
+        if (prevBtn) { prevBtn.classList.toggle('is-disabled', index === 0); prevBtn.setAttribute('aria-disabled', index === 0 ? 'true' : 'false'); }
+        if (nextBtn) { var end = index === slides.length - 1; nextBtn.classList.toggle('is-disabled', end); nextBtn.setAttribute('aria-disabled', end ? 'true' : 'false'); }
+      }
+
+      function open(item, frame) {
+        if (isOpen || !vTrack) return;
+        isOpen = true; openedFrom = frame;
+        var title = item.querySelector('[data-showcase-title]');
+        if (current && title) current.textContent = title.textContent.trim();
+        if (detailsSlot) {
+          var det = item.querySelector('[data-showcase-details]');
+          detailsSlot.innerHTML = det ? det.innerHTML : '';
+        }
+        // slides: cover first, then the gallery
+        vTrack.innerHTML = '';
+        var cover = frame.querySelector('img');
+        var imgs = (cover ? [cover] : []).concat($$('[data-showcase-gallery] img', item));
+        var seen = {};
+        imgs.forEach(function (img) {
+          var src = img.currentSrc || img.src;
+          if (!src || seen[src]) return; seen[src] = true;
+          var slide = document.createElement('div');
+          slide.className = 'showcase_slide';
+          var clone = img.cloneNode(true);
+          clone.removeAttribute('loading'); clone.removeAttribute('srcset'); clone.removeAttribute('sizes');
+          clone.src = src; clone.draggable = false;
+          slide.appendChild(clone);
+          vTrack.appendChild(slide);
+        });
+        slides = $$('.showcase_slide', vTrack);
+        viewer.hidden = false;
+        root.setAttribute('data-showcase-state', 'open');
+        goTo(0, false);
+
+        if (reduceMotion) { if (closeBtn) closeBtn.focus({ preventScroll: true }); return; }
+        // grow the clicked cover into the first slide (×1.4 as in the design), slide the rest away
+        var from = frame.getBoundingClientRect();
+        var to = slides[0].getBoundingClientRect();
+        var others = $$('[data-showcase-item]', track).filter(function (el) { return !el.contains(frame); });
+        var bar = root.querySelector('[data-showcase-bar]');
+        var chrome = $$('[data-showcase-close], [data-showcase-current], [data-showcase-prev], [data-showcase-next], [data-showcase-slot]', viewer);
+        var tl = gsap.timeline({ defaults: { ease: 'expo.inOut' } });
+        if (others.length) tl.to(others, { autoAlpha: 0, x: function (i, el) { return el.getBoundingClientRect().left < from.left ? '-30vw' : '30vw'; }, duration: 0.8 }, 0);
+        if (bar) tl.to(bar, { autoAlpha: 0, duration: 0.4 }, 0);
+        if (slides.length) tl.fromTo(slides[0], { x: from.left - to.left, y: from.top - to.top, scale: from.width / to.width, transformOrigin: '0 0' }, { x: 0, y: 0, scale: 1, duration: 1 }, 0);
+        if (slides.length > 1) tl.from(slides.slice(1), { x: '40vw', autoAlpha: 0, stagger: 0.06, duration: 1 }, 0.15);
+        if (chrome.length) tl.from(chrome, { autoAlpha: 0, y: '0.5em', stagger: 0.04, duration: 0.6, ease: 'expo.out' }, 0.5);
+        tl.add(function () { list.style.visibility = 'hidden'; if (closeBtn) closeBtn.focus({ preventScroll: true }); });
+      }
+
+      function close() {
+        if (!isOpen) return;
+        var finish = function () {
+          viewer.hidden = true;
+          root.setAttribute('data-showcase-state', 'closed');
+          list.style.visibility = '';
+          var reset = $$('[data-showcase-item], [data-showcase-bar]', root).filter(function (el) { return !viewer.contains(el); });
+          if (reset.length) gsap.set(reset, { clearProps: 'opacity,visibility,transform' });
+          vTrack.innerHTML = ''; slides = [];
+          isOpen = false;
+          if (openedFrom) openedFrom.focus({ preventScroll: true });
+        };
+        if (reduceMotion) { finish(); return; }
+        gsap.to(viewer, { autoAlpha: 0, duration: 0.35, ease: 'power2.in', onComplete: function () { gsap.set(viewer, { clearProps: 'opacity,visibility' }); finish(); } });
+      }
+
+      $$('[data-showcase-item]', track).forEach(function (item) {
+        var frame = item.querySelector('[data-showcase-frame]');
+        if (!frame || item.closest('[aria-hidden="true"]')) {
+          // clones: open the matching original
+          if (frame) frame.addEventListener('click', function (e) {
+            if (movedPx > 6) return;
+            e.preventDefault();
+            var idx = $$('[data-showcase-item]', track).indexOf(item) % originals.length;
+            open(originals[idx], frame);
+          });
+          return;
+        }
+        if (frame.tagName !== 'BUTTON' && frame.tagName !== 'A') { frame.setAttribute('role', 'button'); frame.setAttribute('tabindex', '0'); }
+        var title = item.querySelector('[data-showcase-title]');
+        if (title) frame.setAttribute('aria-label', title.textContent.trim());
+        frame.addEventListener('click', function (e) { if (movedPx > 6) return; e.preventDefault(); open(item, frame); });
+        frame.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(item, frame); } });
+      });
+      if (prevBtn) prevBtn.addEventListener('click', function (e) { e.preventDefault(); goTo(index - 1, true); });
+      if (nextBtn) nextBtn.addEventListener('click', function (e) { e.preventDefault(); goTo(index + 1, true); });
+      if (closeBtn) closeBtn.addEventListener('click', function (e) { e.preventDefault(); close(); });
+      document.addEventListener('keydown', function (e) {
+        if (!isOpen) return;
+        if (e.key === 'Escape') close();
+        if (e.key === 'ArrowRight') goTo(index + 1, true);
+        if (e.key === 'ArrowLeft') goTo(index - 1, true);
+      });
+      // swipe inside the viewer
+      var sx = null;
+      viewer.addEventListener('pointerdown', function (e) { sx = e.clientX; });
+      viewer.addEventListener('pointerup', function (e) {
+        if (sx === null) return;
+        var dx = e.clientX - sx; sx = null;
+        if (Math.abs(dx) > 40) goTo(index + (dx < 0 ? 1 : -1), true);
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Refresh ScrollTrigger once fonts and late images have settled
+   * ------------------------------------------------------------------ */
+  function refreshAfterLoad() {
+    if (!window.ScrollTrigger) return;
+    var refresh = function () { ScrollTrigger.refresh(); };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refresh);
+    window.addEventListener('load', refresh);
+  }
+
+  function init() {
+    if (isDesigner()) { html.classList.remove('lg-reveal'); return; }
+    if (hasGsap() && window.ScrollTrigger) gsap.registerPlugin(ScrollTrigger);
+    safe('layoutOptions', layoutOptions);
+    safe('agenda', agenda);
+    safe('jobs', jobs);
+    safe('smoothScroll', smoothScroll);
+    safe('navigation', navigation);
+    safe('seasons', seasons);
+    safe('sliders', sliders);
+    safe('accordions', accordions);
+    safe('floorplans', floorplans);
+    safe('showcase', showcase);
+    safe('toc', toc);
+    safe('gotable', gotable);
+    safe('reveal', reveal);
+    safe('refreshAfterLoad', refreshAfterLoad);
+    html.classList.remove('lg-reveal');
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
