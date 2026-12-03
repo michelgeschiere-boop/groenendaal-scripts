@@ -28,6 +28,15 @@ html.lg-reveal [data-nav] h1, html.lg-reveal [data-nav] h2, html.lg-reveal [data
 /* room in the mask for descenders and italic overhang */
 .lg-line-mask { padding: 0 0.1em 0.14em; margin: 0 -0.1em -0.14em; }
 
+/* ---------- 2b. Home intro (panel is created by the script; the pre-paint cover lives in the site head) ---------- */
+.lg-loader {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  background-color: var(--_colors---dark-brown, #472F19); color: var(--_colors---cream, #F3EEE6);
+}
+.lg-loader_mask { overflow: clip; padding: 0.75em 0; }
+.lg-loader_logo { width: min(22em, 68vw); will-change: transform, clip-path; }
+.lg-loader_logo svg { display: block; width: 100%; height: auto; }
+
 /* ---------- 3. Text links: the native underline (border) empties to the right, then fills from the left ---------- */
 .text-link, .menu_small-link { position: relative; }
 .text-link::after, .menu_small-link::after {

@@ -10,6 +10,8 @@
   var html = document.documentElement;
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var lenis = null;
+  var introUntil = 0; // performance.now() timestamp until which first-screen animations wait (home intro)
+  function introWait(extra) { return Math.max(0, (introUntil - performance.now()) / 1000) + (extra || 0); }
 
   function safe(name, fn) {
     try { fn(); } catch (err) { console.warn(NS, name + ' failed:', err); }
@@ -99,17 +101,59 @@
       var items = [];
       revealChildren(group).forEach(function (child) { collect(child, items); });
       if (!items.length) return;
+      // items that follow a line-revealed heading wait for its lines (label → title → buttons)
+      var heads = $$('[data-split-done]', group);
+      var offsets = items.map(function (item) {
+        return heads.some(function (h) { return h.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING; }) ? 0.35 : 0;
+      });
+      var staggerFn = function (i) { return i * stagger + offsets[i]; };
       gsap.set(items, { autoAlpha: 0, y: distance });
       ScrollTrigger.create({
         trigger: group,
         start: start,
         once: true,
         onEnter: function () {
-          gsap.to(items, { autoAlpha: 1, y: 0, duration: 1.4, ease: 'expo.out', stagger: stagger, clearProps: 'transform,opacity,visibility' });
+          gsap.to(items, { autoAlpha: 1, y: 0, duration: 1.4, ease: 'expo.out', stagger: staggerFn, delay: introWait(), clearProps: 'transform,opacity,visibility' });
         }
       });
     });
     html.classList.remove('lg-reveal');
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Home intro: the logo draws in centre screen, slides up out of view, the
+   * brown panel lifts off the hero, then the header and hero content come in.
+   * Only on the homepage and once per visit: the site head sets html.lg-loader
+   * (and a plain brown cover) before first paint when sessionStorage has no
+   * 'lg-intro-seen'. Never in the Designer (head code does not run there).
+   * ------------------------------------------------------------------ */
+  function intro() {
+    if (!html.classList.contains('lg-loader')) return;
+    var src = document.querySelector('[data-nav] .navbar_logo svg');
+    try { sessionStorage.setItem('lg-intro-seen', '1'); } catch (e) { /* private mode: show every time */ }
+    if (!src || !hasGsap() || reduceMotion) { html.classList.remove('lg-loader'); return; }
+
+    var el = document.createElement('div');
+    el.className = 'lg-loader';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<div class="lg-loader_mask"><div class="lg-loader_logo"></div></div>';
+    var logo = el.querySelector('.lg-loader_logo');
+    logo.appendChild(src.cloneNode(true));
+    document.body.appendChild(el);
+    html.classList.remove('lg-loader'); // the head cover goes, the real panel sits on top now
+    if (lenis) lenis.stop();
+
+    var lift = 1.3;                                   // panel starts to lift
+    introUntil = performance.now() + (lift + 0.45) * 1000; // hero content starts while the panel is still moving
+    var tl = gsap.timeline({ onComplete: function () { el.remove(); if (lenis) lenis.start(); } });
+    tl.fromTo(logo, { clipPath: 'inset(0% 100% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 1, ease: 'expo.inOut' }, 0.1)
+      .fromTo(logo, { yPercent: 40 }, { yPercent: 0, duration: 1.1, ease: 'expo.out' }, 0.1)
+      .to(logo, { yPercent: -130, duration: 0.55, ease: 'expo.in' }, lift - 0.45)
+      .to(el, { yPercent: -100, duration: 1.1, ease: 'expo.inOut' }, lift);
+    var heroImg = document.querySelector('.hero_component img');
+    if (heroImg) tl.from(heroImg, { scale: 1.15, duration: 2, ease: 'expo.out', clearProps: 'transform' }, lift + 0.15);
+    var nav = document.querySelector('[data-nav]');
+    if (nav) tl.from(nav, { yPercent: -100, autoAlpha: 0, duration: 1.2, ease: 'expo.out', clearProps: 'transform,opacity,visibility' }, lift + 0.55);
   }
 
   /* ------------------------------------------------------------------ *
@@ -151,7 +195,7 @@
             ease: 'expo.out'
           };
           // already in (or above) the viewport: play right away; otherwise on scroll
-          if (heading.getBoundingClientRect().top < window.innerHeight * 0.85) vars.delay = heading.closest('.hero_component') ? 0.2 : 0.1;
+          if (heading.getBoundingClientRect().top < window.innerHeight * 0.85) vars.delay = introWait(heading.closest('.hero_component') ? 0.2 : 0.1);
           else vars.scrollTrigger = { trigger: heading, start: 'top 85%', once: true };
           return gsap.from(instance[type], vars);
         }
@@ -871,6 +915,7 @@
     safe('agenda', agenda);
     safe('jobs', jobs);
     safe('smoothScroll', smoothScroll);
+    safe('intro', intro);
     safe('navigation', navigation);
     safe('seasons', seasons);
     safe('sliders', sliders);
@@ -884,6 +929,7 @@
     safe('parallax', parallax);
     safe('refreshAfterLoad', refreshAfterLoad);
     html.classList.remove('lg-reveal');
+    html.classList.remove('lg-loader'); // safety net if the intro could not run
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
