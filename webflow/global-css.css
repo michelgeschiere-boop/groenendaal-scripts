@@ -152,7 +152,7 @@ html.lg-menu-open [data-nav] .button {
 @media (hover: hover) {
   .agenda_card:hover .agenda_image, .tile_component:hover .tile_image { transform: scale(1.03); }
   .tile_component:hover .text-link { border-bottom-color: transparent; }
-  .tile_component:hover .text-link::after { animation: lg-underline 0.8s cubic-bezier(0.19, 1, 0.22, 1) forwards; }
+  .tile_component:hover .text-link::after { animation: lg-underline 1.1s forwards; }
 }
 
 /* ---------- 8. Card slider (home) ---------- */

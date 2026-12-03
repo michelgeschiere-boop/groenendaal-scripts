@@ -21,11 +21,12 @@ Always pin a commit hash, never `@main` (jsDelivr caches branches for up to 12 h
 
 | Module | Attributes |
 | --- | --- |
-| Reveal on scroll | `data-reveal-group` (container), `data-reveal-group-nested` (grid inside), `data-stagger="90"` (ms), `data-distance="1.75em"`, `data-start="top 82%"`, `data-ignore`. Pre-hidden by `html.lg-reveal` (head script, 3 s safety net). Never on sections with parallax photos. |
+| Reveal on scroll | `data-reveal-group` (container), `data-reveal-group-nested` (grid inside), `data-stagger="130"` (ms), `data-distance="2em"` (1.4 s per item), `data-start="top 82%"`, `data-ignore`. Pre-hidden by `html.lg-reveal` (head script, 3 s safety net). Never on sections with parallax photos. |
 | Header | `data-nav` (gets `data-nav-scrolled="true/false"`), `data-nav-variant="over-image/light"` |
-| Menu overlay | `data-menu` (gets `data-menu-state`), `data-menu-toggle` (burger + "Sluiten"), `data-menu-link="bruiloft"` ↔ `data-menu-visual="bruiloft"` (photo + caption on hover/focus). Esc closes. |
+| Menu overlay | `data-menu` (gets `data-menu-state`), `data-menu-toggle` (header toggle; label swaps to `data-menu-close-text`, default "Sluiten"; icon morphs to a cross); the panel unrolls from under the header, `data-menu-link="bruiloft"` ↔ `data-menu-visual="bruiloft"` (photo + caption on hover/focus). Esc closes. |
 | Seasons block | `data-seasons` (gets `data-season="spring/summer/autumn/winter"`, autumn/winter = dark brown), `data-season-tab="summer"`, `data-season-panel="summer"`, `data-season-now` ("Nu: zomer"), test with `data-season-force="winter"`. |
-| Card slider | `data-slider` › `data-slider-track` (+ `data-slider-prev`, `data-slider-next`, greyed out at the ends) |
+| Card slider | `data-slider` › `data-slider-track` (+ `data-slider-prev`, `data-slider-next`, greyed out at the ends). Desktop: section pins and vertical scroll moves the cards sideways; arrows scroll the page to match. Opt out: `data-slider-pin="false"`. |
+| Image parallax | `data-parallax="inner"` (clipping wrapper, img drifts ±6 %), `"hero"` (img sinks as the hero leaves), `"drift"` (block moves, desktop only); `data-parallax-amount="6"` |
 | Accordion | `data-accordion` (`data-accordion-multiple="true"` to allow several open) › `data-accordion-item` (`data-accordion-open` = open on load) › `data-accordion-toggle` + `data-accordion-content`; `data-accordion-icon` rotates. |
 | Floor plan | `data-floorplan` (`data-floorplan-default="verweyzaal"`) › `data-room="verweyzaal"` (plan) ↔ `data-room-item="verweyzaal"` (CMS panel item). Rooms without a panel item are static. |
 | Agenda | `data-agenda` (`data-agenda-max="3"`) › items with `data-event-end="YYYY-MM-DD"`. Past events are removed; an empty agenda hides itself (`data-agenda-empty`). |
