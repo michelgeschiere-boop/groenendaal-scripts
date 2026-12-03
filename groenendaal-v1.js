@@ -144,14 +144,16 @@
         charsClass: 'lg-char',
         onSplit: function (instance) {
           gsap.set(heading, { autoAlpha: 1 });
-          return gsap.from(instance[type], {
+          var vars = {
             yPercent: 110,
             duration: config.duration,
             stagger: config.stagger,
-            ease: 'expo.out',
-            delay: heading.closest('.hero_component') ? 0.15 : 0,
-            scrollTrigger: { trigger: heading, start: 'clamp(top 85%)', once: true }
-          });
+            ease: 'expo.out'
+          };
+          // already in (or above) the viewport: play right away; otherwise on scroll
+          if (heading.getBoundingClientRect().top < window.innerHeight * 0.85) vars.delay = heading.closest('.hero_component') ? 0.2 : 0.1;
+          else vars.scrollTrigger = { trigger: heading, start: 'top 85%', once: true };
+          return gsap.from(instance[type], vars);
         }
       });
     });
@@ -303,7 +305,11 @@
         panels.forEach(function (p) {
           var on = p.getAttribute('data-season-panel') === key;
           p.hidden = !on;
-          if (on && animate && hasGsap() && !reduceMotion) gsap.fromTo(p, { autoAlpha: 0, y: '0.75em' }, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'expo.out' });
+          if (on && animate && hasGsap() && !reduceMotion) {
+            gsap.fromTo(p, { autoAlpha: 0, y: '0.75em' }, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'expo.out' });
+            var lines = p.querySelectorAll('.lg-line');
+            if (lines.length) gsap.fromTo(lines, { yPercent: 110 }, { yPercent: 0, duration: 1.1, stagger: 0.1, ease: 'expo.out', delay: 0.05 });
+          }
         });
         // the shown panel's photo parallax needs fresh positions
         if (animate && window.ScrollTrigger) ScrollTrigger.refresh();
