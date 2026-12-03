@@ -22,6 +22,11 @@ img { -webkit-user-drag: none; }
 /* ---------- 2. Reveal (pre-JS hide only on live, never in the Designer) ---------- */
 html.lg-reveal [data-reveal-group] { visibility: hidden; }
 .wf-design-mode [data-reveal-group], .w-editor [data-reveal-group] { visibility: visible !important; }
+/* headings: masked line reveal (SplitText). Hidden until split, on the live site only */
+html.lg-reveal h1, html.lg-reveal h2, html.lg-reveal .seasons_panel-title, html.lg-reveal .tile_title, html.lg-reveal [data-split="heading"] { visibility: hidden; }
+html.lg-reveal [data-nav] h1, html.lg-reveal [data-nav] h2, html.lg-reveal [data-menu] h2, html.lg-reveal [data-split="false"] { visibility: visible; }
+/* room in the mask for descenders and italic overhang */
+.lg-line-mask { padding: 0 0.1em 0.14em; margin: 0 -0.1em -0.14em; }
 
 /* ---------- 3. Text links: the native underline (border) empties to the right, then fills from the left ---------- */
 .text-link, .menu_small-link { position: relative; }
@@ -65,8 +70,8 @@ html.lg-reveal [data-reveal-group] { visibility: hidden; }
 [data-nav] { transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease; }
 [data-nav] .navbar_container { transition: height 0.6s cubic-bezier(0.19, 1, 0.22, 1); }
 [data-nav] .navbar_logo { transition: width 0.6s cubic-bezier(0.19, 1, 0.22, 1); }
-/* scrolled: a little lower, smaller logo, sage background */
-[data-nav][data-nav-scrolled="true"] { background-color: var(--_colors---sage-light, #E2E7DA); border-bottom-color: transparent; }
+/* scrolled: a little lower, smaller logo, sand background */
+[data-nav][data-nav-scrolled="true"] { background-color: var(--_colors---sand, #F2EDE4); border-bottom-color: transparent; }
 @media (min-width: 992px) {
   [data-nav][data-nav-scrolled="true"] .navbar_container { height: 5em; }
   [data-nav][data-nav-scrolled="true"] .navbar_logo { width: 12.5em; }

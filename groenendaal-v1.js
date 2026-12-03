@@ -81,15 +81,23 @@
     if (!groups.length || reduceMotion || !hasGsap() || !window.ScrollTrigger) { html.classList.remove('lg-reveal'); return; }
     gsap.registerPlugin(ScrollTrigger);
 
+    // headings get their own line reveal (splitHeadings): leave them out here,
+    // and reveal their siblings one by one instead of the wrapper as a whole
+    function collect(child, items) {
+      if (child.hasAttribute('data-split-done')) return;
+      if (child.hasAttribute('data-reveal-group-nested') || child.querySelector('[data-split-done]')) {
+        revealChildren(child).forEach(function (c) { collect(c, items); });
+        return;
+      }
+      items.push(child);
+    }
+
     groups.forEach(function (group) {
       var stagger = num(group.getAttribute('data-stagger'), 130) / 1000;
       var distance = group.getAttribute('data-distance') || '2em';
       var start = group.getAttribute('data-start') || 'top 82%';
       var items = [];
-      revealChildren(group).forEach(function (child) {
-        if (child.hasAttribute('data-reveal-group-nested')) items = items.concat(revealChildren(child));
-        else items.push(child);
-      });
+      revealChildren(group).forEach(function (child) { collect(child, items); });
       if (!items.length) return;
       gsap.set(items, { autoAlpha: 0, y: distance });
       ScrollTrigger.create({
@@ -102,6 +110,51 @@
       });
     });
     html.classList.remove('lg-reveal');
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Headings: masked line reveal (Osmo "Masked Text Reveal", GSAP SplitText)
+   * Automatic for every h1 / h2 plus .seasons_panel-title and .tile_title
+   * (not in the header or menu). Add data-split="heading" to include another
+   * element, data-split="false" to skip one. data-split-reveal="lines|words|chars".
+   * ------------------------------------------------------------------ */
+  var SPLIT_SELECTOR = '[data-split="heading"], h1, h2, .seasons_panel-title, .tile_title';
+  var splitConfig = {
+    lines: { duration: 1.2, stagger: 0.12 },
+    words: { duration: 1, stagger: 0.06 },
+    chars: { duration: 0.6, stagger: 0.015 }
+  };
+  function splitHeadings() {
+    if (reduceMotion || !hasGsap() || !window.ScrollTrigger || typeof window.SplitText === 'undefined') return;
+    gsap.registerPlugin(SplitText, ScrollTrigger);
+    $$(SPLIT_SELECTOR).forEach(function (heading) {
+      if (heading.getAttribute('data-split') === 'false' || heading.closest('[data-nav], [data-menu]')) return;
+      if (!heading.textContent.trim()) return;
+      var type = heading.getAttribute('data-split-reveal') || 'lines';
+      if (!splitConfig[type]) type = 'lines';
+      var types = type === 'lines' ? 'lines' : type === 'words' ? 'lines, words' : 'lines, words, chars';
+      var config = splitConfig[type];
+      heading.setAttribute('data-split-done', '');
+      SplitText.create(heading, {
+        type: types,
+        mask: 'lines',
+        autoSplit: true,
+        linesClass: 'lg-line',
+        wordsClass: 'lg-word',
+        charsClass: 'lg-char',
+        onSplit: function (instance) {
+          gsap.set(heading, { autoAlpha: 1 });
+          return gsap.from(instance[type], {
+            yPercent: 110,
+            duration: config.duration,
+            stagger: config.stagger,
+            ease: 'expo.out',
+            delay: heading.closest('.hero_component') ? 0.15 : 0,
+            scrollTrigger: { trigger: heading, start: 'clamp(top 85%)', once: true }
+          });
+        }
+      });
+    });
   }
 
   /* ------------------------------------------------------------------ *
@@ -820,6 +873,7 @@
     safe('showcase', showcase);
     safe('toc', toc);
     safe('gotable', gotable);
+    safe('splitHeadings', splitHeadings);
     safe('reveal', reveal);
     safe('parallax', parallax);
     safe('refreshAfterLoad', refreshAfterLoad);
