@@ -477,27 +477,27 @@
 
   /* ------------------------------------------------------------------ *
    * Wedding moments — showcase slider
-   * [data-showcase]
-   *   [data-showcase-list]                       infinite loop track (CMS list)
-   *     [data-showcase-item]                     one moment (CMS item)
-   *       [data-showcase-frame]                  cover image wrapper (click target)
-   *       [data-showcase-title] [data-showcase-subtitle]
-   *       [data-showcase-gallery] > img          moment photos (multi-image field), hidden
-   *       [data-showcase-details]                optional extra text for the details slot, hidden
-   *   [data-showcase-bar]                        hint bar under the loop
-   *   [data-showcase-viewer]                     opened state (hidden until a moment is clicked)
-   *     [data-showcase-viewer-track]             filled with the moment's photos
-   *     [data-showcase-current]  [data-showcase-close]  [data-showcase-prev]  [data-showcase-next]
-   *     [data-showcase-slot="details"]           filled with the moment's details
+   * [data-showcase-slider]
+   *   [data-showcase-slider-list]                       infinite loop track (CMS list)
+   *     [data-showcase-slider-item]                     one moment (CMS item)
+   *       [data-showcase-slider-frame]                  cover image wrapper (click target)
+   *       [data-showcase-slider-title] [data-showcase-slider-subtitle]
+   *       [data-showcase-slider-gallery] > img          moment photos (multi-image field), hidden
+   *       [data-showcase-slider-details]                optional extra text for the details slot, hidden
+   *   [data-showcase-slider-bar]                        hint bar under the loop
+   *   [data-showcase-slider-viewer]                     opened state (hidden until a moment is clicked)
+   *     [data-showcase-slider-viewer-track]             filled with the moment's photos
+   *     [data-showcase-slider-current]  [data-showcase-slider-close]  [data-showcase-slider-prev]  [data-showcase-slider-next]
+   *     [data-showcase-slider-slot="details"]           filled with the moment's details
    * Drag, wheel/trackpad and page scroll move the loop; click opens a moment; Esc closes.
    * ------------------------------------------------------------------ */
   function showcase() {
     if (!hasGsap()) return;
-    $$('[data-showcase]').forEach(function (root) {
-      var list = root.querySelector('[data-showcase-list]');
-      var viewer = root.querySelector('[data-showcase-viewer]');
+    $$('[data-showcase-slider]').forEach(function (root) {
+      var list = root.querySelector('[data-showcase-slider-list]');
+      var viewer = root.querySelector('[data-showcase-slider-viewer]');
       if (!list) return;
-      var originals = $$('[data-showcase-item]', list);
+      var originals = $$('[data-showcase-slider-item]', list);
       if (!originals.length) return;
       // the CMS wrapper (.w-dyn-items) is the moving track when present
       var track = list.querySelector('.w-dyn-items') || list;
@@ -568,12 +568,12 @@
       }
 
       if (!viewer) return;
-      var vTrack = viewer.querySelector('[data-showcase-viewer-track]');
-      var current = viewer.querySelector('[data-showcase-current]');
-      var detailsSlot = viewer.querySelector('[data-showcase-slot="details"]');
-      var prevBtn = viewer.querySelector('[data-showcase-prev]');
-      var nextBtn = viewer.querySelector('[data-showcase-next]');
-      var closeBtn = viewer.querySelector('[data-showcase-close]');
+      var vTrack = viewer.querySelector('[data-showcase-slider-viewer-track]');
+      var current = viewer.querySelector('[data-showcase-slider-current]');
+      var detailsSlot = viewer.querySelector('[data-showcase-slider-slot="details"]');
+      var prevBtn = viewer.querySelector('[data-showcase-slider-prev]');
+      var nextBtn = viewer.querySelector('[data-showcase-slider-next]');
+      var closeBtn = viewer.querySelector('[data-showcase-slider-close]');
       var index = 0, slides = [], openedFrom = null;
       viewer.hidden = true;
 
@@ -589,16 +589,16 @@
       function open(item, frame) {
         if (isOpen || !vTrack) return;
         isOpen = true; openedFrom = frame;
-        var title = item.querySelector('[data-showcase-title]');
+        var title = item.querySelector('[data-showcase-slider-title]');
         if (current && title) current.textContent = title.textContent.trim();
         if (detailsSlot) {
-          var det = item.querySelector('[data-showcase-details]');
+          var det = item.querySelector('[data-showcase-slider-details]');
           detailsSlot.innerHTML = det ? det.innerHTML : '';
         }
         // slides: cover first, then the gallery
         vTrack.innerHTML = '';
         var cover = frame.querySelector('img');
-        var imgs = (cover ? [cover] : []).concat($$('[data-showcase-gallery] img', item));
+        var imgs = (cover ? [cover] : []).concat($$('[data-showcase-slider-gallery] img', item));
         var seen = {};
         imgs.forEach(function (img) {
           var src = img.currentSrc || img.src;
@@ -613,16 +613,16 @@
         });
         slides = $$('.showcase_slide', vTrack);
         viewer.hidden = false;
-        root.setAttribute('data-showcase-state', 'open');
+        root.setAttribute('data-showcase-slider-state', 'open');
         goTo(0, false);
 
         if (reduceMotion) { if (closeBtn) closeBtn.focus({ preventScroll: true }); return; }
         // grow the clicked cover into the first slide (×1.4 as in the design), slide the rest away
         var from = frame.getBoundingClientRect();
         var to = slides[0].getBoundingClientRect();
-        var others = $$('[data-showcase-item]', track).filter(function (el) { return !el.contains(frame); });
-        var bar = root.querySelector('[data-showcase-bar]');
-        var chrome = $$('[data-showcase-close], [data-showcase-current], [data-showcase-prev], [data-showcase-next], [data-showcase-slot]', viewer);
+        var others = $$('[data-showcase-slider-item]', track).filter(function (el) { return !el.contains(frame); });
+        var bar = root.querySelector('[data-showcase-slider-bar]');
+        var chrome = $$('[data-showcase-slider-close], [data-showcase-slider-current], [data-showcase-slider-prev], [data-showcase-slider-next], [data-showcase-slider-slot]', viewer);
         var tl = gsap.timeline({ defaults: { ease: 'expo.inOut' } });
         if (others.length) tl.to(others, { autoAlpha: 0, x: function (i, el) { return el.getBoundingClientRect().left < from.left ? '-30vw' : '30vw'; }, duration: 0.8 }, 0);
         if (bar) tl.to(bar, { autoAlpha: 0, duration: 0.4 }, 0);
@@ -636,9 +636,9 @@
         if (!isOpen) return;
         var finish = function () {
           viewer.hidden = true;
-          root.setAttribute('data-showcase-state', 'closed');
+          root.setAttribute('data-showcase-slider-state', 'closed');
           list.style.visibility = '';
-          var reset = $$('[data-showcase-item], [data-showcase-bar]', root).filter(function (el) { return !viewer.contains(el); });
+          var reset = $$('[data-showcase-slider-item], [data-showcase-slider-bar]', root).filter(function (el) { return !viewer.contains(el); });
           if (reset.length) gsap.set(reset, { clearProps: 'opacity,visibility,transform' });
           vTrack.innerHTML = ''; slides = [];
           isOpen = false;
@@ -648,20 +648,20 @@
         gsap.to(viewer, { autoAlpha: 0, duration: 0.35, ease: 'power2.in', onComplete: function () { gsap.set(viewer, { clearProps: 'opacity,visibility' }); finish(); } });
       }
 
-      $$('[data-showcase-item]', track).forEach(function (item) {
-        var frame = item.querySelector('[data-showcase-frame]');
+      $$('[data-showcase-slider-item]', track).forEach(function (item) {
+        var frame = item.querySelector('[data-showcase-slider-frame]');
         if (!frame || item.closest('[aria-hidden="true"]')) {
           // clones: open the matching original
           if (frame) frame.addEventListener('click', function (e) {
             if (movedPx > 6) return;
             e.preventDefault();
-            var idx = $$('[data-showcase-item]', track).indexOf(item) % originals.length;
+            var idx = $$('[data-showcase-slider-item]', track).indexOf(item) % originals.length;
             open(originals[idx], frame);
           });
           return;
         }
         if (frame.tagName !== 'BUTTON' && frame.tagName !== 'A') { frame.setAttribute('role', 'button'); frame.setAttribute('tabindex', '0'); }
-        var title = item.querySelector('[data-showcase-title]');
+        var title = item.querySelector('[data-showcase-slider-title]');
         if (title) frame.setAttribute('aria-label', title.textContent.trim());
         frame.addEventListener('click', function (e) { if (movedPx > 6) return; e.preventDefault(); open(item, frame); });
         frame.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(item, frame); } });

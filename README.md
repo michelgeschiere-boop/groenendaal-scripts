@@ -29,11 +29,11 @@ Always pin a commit hash, never `@main` (jsDelivr caches branches for up to 12 h
 | Accordion | `data-accordion` (`data-accordion-multiple="true"` to allow several open) › `data-accordion-item` (`data-accordion-open` = open on load) › `data-accordion-toggle` + `data-accordion-content`; `data-accordion-icon` rotates. |
 | Floor plan | `data-floorplan` (`data-floorplan-default="verweyzaal"`) › `data-room="verweyzaal"` (plan) ↔ `data-room-item="verweyzaal"` (CMS panel item). Rooms without a panel item are static. |
 | Agenda | `data-agenda` (`data-agenda-max="3"`) › items with `data-event-end="YYYY-MM-DD"`. Past events are removed; an empty agenda hides itself (`data-agenda-empty`). |
-| Wedding moments | `data-showcase` › `data-showcase-list` › `data-showcase-item` › `data-showcase-frame`, `data-showcase-title`, `data-showcase-subtitle`, `data-showcase-gallery` (multi-image), `data-showcase-details`; plus `data-showcase-bar` and `data-showcase-viewer` › `data-showcase-viewer-track`, `data-showcase-current`, `data-showcase-close`, `data-showcase-prev`, `data-showcase-next`, `data-showcase-slot="details"`. |
+| Wedding moments | `data-showcase-slider` › `data-showcase-slider-list` › `data-showcase-slider-item` › `data-showcase-slider-frame`, `data-showcase-slider-title`, `data-showcase-slider-subtitle`, `data-showcase-slider-gallery` (multi-image), `data-showcase-slider-details`; plus `data-showcase-slider-bar` and `data-showcase-slider-viewer` › `data-showcase-slider-viewer-track`, `data-showcase-slider-current`, `data-showcase-slider-close`, `data-showcase-slider-prev`, `data-showcase-slider-next`, `data-showcase-slider-slot="details"`. |
 | Jobs | `data-jobs-exclude-current` on the "other jobs" list |
 | Legal TOC | `data-toc` (link list, first link = style template) + `data-toc-source` (rich text with H2s) |
 | GoTable | `data-gotable` on reservation links; widget script URL in `data-gotable-src` (link or `<html>`). Without it the link opens normally. |
-| Text links | `data-link-underline` (underline redraws on hover) |
+| Text links | class `text-link`: native underline, redraws on hover (global CSS) |
 | Layout variants | `data-layout-option="…"` — hidden layouts are removed before any init |
 | Live-only overlays | `data-live-only` — never shown in the Designer / Editor |
 

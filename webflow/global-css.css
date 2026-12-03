@@ -15,7 +15,7 @@ html.lenis, html.lenis body { height: auto; }
 
 html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
 img { -webkit-user-drag: none; }
-::selection { background: var(--color--sage-light, #E2E7DA); color: var(--color--dark-brown, #472F19); }
+::selection { background: var(--_colors---sage-light, #E2E7DA); color: var(--_colors---dark-brown, #472F19); }
 
 :focus-visible { outline: 1px solid currentColor; outline-offset: 0.25em; }
 
@@ -23,21 +23,19 @@ img { -webkit-user-drag: none; }
 html.lg-reveal [data-reveal-group] { visibility: hidden; }
 .wf-design-mode [data-reveal-group], .w-editor [data-reveal-group] { visibility: visible !important; }
 
-/* ---------- 3. Text links: underline that redraws on hover ---------- */
-[data-link-underline] { position: relative; text-decoration: none; }
-[data-link-underline]::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -0.45em; height: 1px;
-  background: currentColor; opacity: 0.5; transform-origin: right center;
-  transition: transform 0.6s cubic-bezier(0.19, 1, 0.22, 1), opacity 0.3s ease;
+/* ---------- 3. Text links: the native underline (border) redraws on hover ---------- */
+.text-link { position: relative; }
+.text-link::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+  background: currentColor; transform: scaleX(0); transform-origin: left center; pointer-events: none;
 }
 @media (hover: hover) {
-  [data-link-underline]:hover::after { animation: lg-underline 0.8s cubic-bezier(0.19, 1, 0.22, 1); opacity: 1; }
+  .text-link:hover { border-bottom-color: transparent; }
+  .text-link:hover::after { animation: lg-underline 0.8s cubic-bezier(0.19, 1, 0.22, 1) forwards; }
 }
 @keyframes lg-underline {
-  0% { transform: scaleX(1); transform-origin: right center; }
-  45% { transform: scaleX(0); transform-origin: right center; }
-  46% { transform: scaleX(0); transform-origin: left center; }
-  100% { transform: scaleX(1); transform-origin: left center; }
+  0% { transform: scaleX(0); }
+  100% { transform: scaleX(1); }
 }
 
 /* ---------- 4. Buttons (Link Block + Text Block) ---------- */
@@ -54,9 +52,9 @@ html.lg-reveal [data-reveal-group] { visibility: hidden; }
 [data-nav] { transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease; }
 /* Over-image header becomes solid once you scroll (decision open — remove if not wanted) */
 [data-nav][data-nav-variant="over-image"][data-nav-scrolled="true"] {
-  background-color: var(--color--warm-white, #F7F3EC);
-  color: var(--color--dark-brown, #472F19);
-  border-bottom-color: var(--color--hairline, #CFC6B6);
+  background-color: var(--_colors---warm-white, #F7F3EC);
+  color: var(--_colors---dark-brown, #472F19);
+  border-bottom-color: var(--_colors---hairline, #CFC6B6);
 }
 html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 
@@ -67,10 +65,10 @@ html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 [data-menu-link] { transition: color 0.4s ease, padding-left 0.6s cubic-bezier(0.19, 1, 0.22, 1); }
 [data-menu-link]::before {
   content: ""; position: absolute; left: 0; top: 50%; width: 2.5rem; height: 1px;
-  background: var(--color--gold, #B8995A); transform: scaleX(0); transform-origin: left center;
+  background: var(--_colors---gold, #B8995A); transform: scaleX(0); transform-origin: left center;
   transition: transform 0.6s cubic-bezier(0.19, 1, 0.22, 1);
 }
-[data-menu-link].is-active { color: var(--color--dark-brown, #472F19); font-style: italic; padding-left: 0.75em; }
+[data-menu-link].is-active { color: var(--_colors---dark-brown, #472F19); font-style: italic; padding-left: 0.75em; }
 [data-menu-link].is-active::before { transform: scaleX(1); }
 [data-menu-visual] { opacity: 0; transition: opacity 0.6s ease; }
 [data-menu-visual].is-active,
@@ -81,11 +79,11 @@ html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 [data-season-tab].is-active { font-style: italic; }
 /* autumn & winter: dark brown, warm and cosy */
 [data-seasons][data-season="autumn"], [data-seasons][data-season="winter"] {
-  background-color: var(--color--dark-brown, #472F19);
-  color: var(--color--cream, #F3EEE6);
+  background-color: var(--_colors---dark-brown, #472F19);
+  color: var(--_colors---cream, #F3EEE6);
 }
 [data-seasons][data-season="autumn"] [data-season-tab]:not(.is-active),
-[data-seasons][data-season="winter"] [data-season-tab]:not(.is-active) { color: color-mix(in srgb, var(--color--cream, #F3EEE6) 38%, transparent); }
+[data-seasons][data-season="winter"] [data-season-tab]:not(.is-active) { color: color-mix(in srgb, var(--_colors---cream, #F3EEE6) 38%, transparent); }
 [data-seasons][data-season="autumn"] .text-link, [data-seasons][data-season="winter"] .text-link,
 [data-seasons][data-season="autumn"] h2, [data-seasons][data-season="winter"] h2,
 [data-seasons][data-season="autumn"] h3, [data-seasons][data-season="winter"] h3 { color: inherit; }
@@ -96,10 +94,10 @@ html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 [data-slider-track] > * { scroll-snap-align: start; }
 [data-slider-track].is-dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
 [data-slider-prev].is-disabled, [data-slider-next].is-disabled,
-[data-showcase-prev].is-disabled, [data-showcase-next].is-disabled { opacity: 0.35; pointer-events: none; }
+[data-showcase-slider-prev].is-disabled, [data-showcase-slider-next].is-disabled { opacity: 0.35; pointer-events: none; }
 .arrow-button { transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease; }
 @media (hover: hover) {
-  .arrow-button:hover { background-color: var(--color--dark-brown, #472F19); color: var(--color--warm-white, #F7F3EC); border-color: transparent; }
+  .arrow-button:hover { background-color: var(--_colors---dark-brown, #472F19); color: var(--_colors---warm-white, #F7F3EC); border-color: transparent; }
 }
 
 /* ---------- 9. Accordion (FAQ) ---------- */
@@ -110,9 +108,9 @@ html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 /* ---------- 10. Floor plan ---------- */
 [data-room] { cursor: pointer; transition: background-color 0.4s ease, color 0.4s ease; }
 [data-room].is-static { cursor: default; }
-[data-room].is-active { background-color: var(--color--gold, #B8995A); color: var(--color--white, #FFFFFF); }
+[data-room].is-active { background-color: var(--_colors---gold, #B8995A); color: var(--_colors---white, #FFFFFF); }
 @media (hover: hover) {
-  [data-room]:not(.is-static):not(.is-active):hover { background-color: color-mix(in srgb, var(--color--gold, #B8995A) 25%, var(--color--room-beige, #EADFCB)); }
+  [data-room]:not(.is-static):not(.is-active):hover { background-color: color-mix(in srgb, var(--_colors---gold, #B8995A) 25%, var(--_colors---room-beige, #EADFCB)); }
 }
 [data-room-item][hidden] { display: none !important; }
 .wf-design-mode [data-room-item]:not(:first-child) { display: none; } /* Designer: show the default room */
@@ -123,33 +121,33 @@ html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 .wf-design-mode [data-agenda]:has(.w-dyn-empty) { display: block; }
 
 /* ---------- 12. Wedding moments (showcase slider) ---------- */
-[data-showcase] { position: relative; }
-[data-showcase-list] { cursor: grab; touch-action: pan-y; user-select: none; }
-[data-showcase-list].is-dragging { cursor: grabbing; }
-[data-showcase-list] .w-dyn-items { flex-wrap: nowrap; }
-[data-showcase-frame] { cursor: pointer; overflow: clip; }
-[data-showcase-frame] img { transition: transform 1s cubic-bezier(0.19, 1, 0.22, 1); }
+[data-showcase-slider] { position: relative; }
+[data-showcase-slider-list] { cursor: grab; touch-action: pan-y; user-select: none; }
+[data-showcase-slider-list].is-dragging { cursor: grabbing; }
+[data-showcase-slider-list] .w-dyn-items { flex-wrap: nowrap; }
+[data-showcase-slider-frame] { cursor: pointer; overflow: clip; }
+[data-showcase-slider-frame] img { transition: transform 1s cubic-bezier(0.19, 1, 0.22, 1); }
 @media (hover: hover) {
-  [data-showcase-frame]:hover img { transform: scale(1.03); }
+  [data-showcase-slider-frame]:hover img { transform: scale(1.03); }
 }
-[data-showcase-gallery], [data-showcase-details] { display: none; }
-[data-showcase-viewer] { position: absolute; inset: 0; z-index: 2; }
-[data-showcase-viewer][hidden] { display: none; }
-[data-showcase-viewer-track] { display: flex; gap: var(--size--1, 1rem); will-change: transform; }
+[data-showcase-slider-gallery], [data-showcase-slider-details] { display: none; }
+[data-showcase-slider-viewer] { position: absolute; inset: 0; z-index: 2; }
+[data-showcase-slider-viewer][hidden] { display: none; }
+[data-showcase-slider-viewer-track] { display: flex; gap: var(--_spacing---gap, 1em); will-change: transform; }
 .showcase_slide { flex: none; width: 33.25em; aspect-ratio: 4 / 5; overflow: clip; }
 .showcase_slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 /* ---------- 13. Legal table of contents ---------- */
 [data-toc] a { transition: color 0.4s ease; }
-[data-toc] a.is-active { font-style: italic; color: var(--color--dark-brown, #472F19); }
+[data-toc] a.is-active { font-style: italic; color: var(--_colors---dark-brown, #472F19); }
 
 /* ---------- 14. Footer corner crosses (pure decoration) ---------- */
 [data-corner-crosses] { position: relative; }
 [data-corner-crosses]::before, [data-corner-crosses]::after {
   content: ""; position: absolute; width: 1.5em; height: 1.5em; pointer-events: none;
   background:
-    linear-gradient(var(--color--gold, #B8995A), var(--color--gold, #B8995A)) center / 1px 100% no-repeat,
-    linear-gradient(var(--color--gold, #B8995A), var(--color--gold, #B8995A)) center / 100% 1px no-repeat;
+    linear-gradient(var(--_colors---gold, #B8995A), var(--_colors---gold, #B8995A)) center / 1px 100% no-repeat,
+    linear-gradient(var(--_colors---gold, #B8995A), var(--_colors---gold, #B8995A)) center / 100% 1px no-repeat;
 }
 [data-corner-crosses]::before { top: -0.75em; left: -0.75em; box-shadow: none; }
 [data-corner-crosses]::after { bottom: -0.75em; right: -0.75em; }
@@ -157,16 +155,16 @@ html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 [data-corner-crosses] > [data-corner-crosses-extra]::after {
   content: ""; position: absolute; width: 1.5em; height: 1.5em; pointer-events: none;
   background:
-    linear-gradient(var(--color--gold, #B8995A), var(--color--gold, #B8995A)) center / 1px 100% no-repeat,
-    linear-gradient(var(--color--gold, #B8995A), var(--color--gold, #B8995A)) center / 100% 1px no-repeat;
+    linear-gradient(var(--_colors---gold, #B8995A), var(--_colors---gold, #B8995A)) center / 1px 100% no-repeat,
+    linear-gradient(var(--_colors---gold, #B8995A), var(--_colors---gold, #B8995A)) center / 100% 1px no-repeat;
 }
 [data-corner-crosses] > [data-corner-crosses-extra]::before { top: -0.75em; right: -0.75em; }
 [data-corner-crosses] > [data-corner-crosses-extra]::after { bottom: -0.75em; left: -0.75em; }
 
 /* ---------- 15. Form fields: hairline only, no fill ---------- */
 .form_input { -webkit-appearance: none; appearance: none; border-radius: 0; }
-.form_input::placeholder { color: color-mix(in srgb, var(--color--dark-brown, #472F19) 35%, transparent); }
-.form_input:focus { border-bottom-color: var(--color--dark-brown, #472F19); }
+.form_input::placeholder { color: color-mix(in srgb, var(--_colors---dark-brown, #472F19) 35%, transparent); }
+.form_input:focus { border-bottom-color: var(--_colors---dark-brown, #472F19); }
 select.form_input { background-image: none; cursor: pointer; }
 
 /* ---------- 16. Overlays that only belong on the live site ---------- */
