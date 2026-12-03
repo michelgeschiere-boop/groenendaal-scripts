@@ -77,7 +77,7 @@ html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 [data-menu-link].is-active::before { transform: scaleX(1); }
 [data-menu-visual] { opacity: 0; transition: opacity 0.6s ease; }
 [data-menu-visual].is-active,
-.wf-design-mode [data-menu-visual] { opacity: 1; } /* Designer: visuals visible */
+.wf-design-mode .w-dyn-item:first-child > [data-menu-visual] { opacity: 1; } /* Designer: first CMS visual visible */
 
 /* ---------- 7. Seasons block ---------- */
 [data-season-tab] { cursor: pointer; transition: color 0.4s ease; }
