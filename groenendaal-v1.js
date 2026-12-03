@@ -82,8 +82,8 @@
     gsap.registerPlugin(ScrollTrigger);
 
     groups.forEach(function (group) {
-      var stagger = num(group.getAttribute('data-stagger'), 90) / 1000;
-      var distance = group.getAttribute('data-distance') || '1.75em';
+      var stagger = num(group.getAttribute('data-stagger'), 130) / 1000;
+      var distance = group.getAttribute('data-distance') || '2em';
       var start = group.getAttribute('data-start') || 'top 82%';
       var items = [];
       revealChildren(group).forEach(function (child) {
@@ -97,7 +97,7 @@
         start: start,
         once: true,
         onEnter: function () {
-          gsap.to(items, { autoAlpha: 1, y: 0, duration: 0.9, ease: 'expo.out', stagger: stagger, clearProps: 'transform,opacity,visibility' });
+          gsap.to(items, { autoAlpha: 1, y: 0, duration: 1.4, ease: 'expo.out', stagger: stagger, clearProps: 'transform,opacity,visibility' });
         }
       });
     });
@@ -123,27 +123,57 @@
     var toggles = $$('[data-menu-toggle]');
     if (!menu || !toggles.length) return;
     var lastFocus = null;
+    var tl = null;
     menu.setAttribute('data-menu-state', 'closed');
     menu.setAttribute('aria-hidden', 'true');
-    toggles.forEach(function (t) { t.setAttribute('aria-expanded', 'false'); });
+    // the toggle stays in the header: its label swaps "Menu" ↔ "Sluiten", the icon morphs to a cross (CSS)
+    var labels = toggles.map(function (t) {
+      t.setAttribute('aria-expanded', 'false');
+      var el = t.querySelector('[data-menu-toggle-text]') || $$(':scope > div', t).filter(function (d) { return !d.querySelector('svg'); }).pop();
+      return el ? { el: el, closed: el.textContent.trim(), open: t.getAttribute('data-menu-close-text') || 'Sluiten' } : null;
+    });
+    function setLabels(open) {
+      labels.forEach(function (l) { if (l) l.el.textContent = open ? l.open : l.closed; });
+    }
 
     function setOpen(open) {
       menu.setAttribute('data-menu-state', open ? 'open' : 'closed');
       menu.setAttribute('aria-hidden', open ? 'false' : 'true');
       html.classList.toggle('lg-menu-open', open);
-      toggles.forEach(function (t) { t.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+      toggles.forEach(function (t) {
+        t.setAttribute('aria-expanded', open ? 'true' : 'false');
+        t.setAttribute('aria-label', open ? 'Menu sluiten' : 'Menu openen');
+      });
+      setLabels(open);
+      var animate = hasGsap() && !reduceMotion;
+      if (tl) tl.kill();
+      var links = $$('[data-menu-link]', menu);
+      var visual = menu.querySelector('.menu_visuals');
+      var rest = $$('.menu_small, .menu_mobile-cta, .menu_bottom', menu);
       if (open) {
         lastFocus = document.activeElement;
         stopScroll();
-        if (hasGsap() && !reduceMotion) {
-          gsap.fromTo(menu, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.4, ease: 'power2.out' });
-          gsap.fromTo($$('[data-menu-link]', menu), { y: '0.6em', autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.7, ease: 'expo.out', stagger: 0.04, delay: 0.05 });
+        if (animate) {
+          // the panel unrolls from under the header, then the links rise in one by one
+          tl = gsap.timeline({ defaults: { ease: 'expo.inOut' } });
+          tl.set(menu, { autoAlpha: 1 })
+            .fromTo(menu, { clipPath: 'inset(0% 0% 100% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 1 }, 0)
+            .fromTo(links, { y: '0.5em', autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 1.1, ease: 'expo.out', stagger: 0.06 }, 0.4);
+          if (visual) tl.fromTo(visual, { clipPath: 'inset(100% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 1.2 }, 0.3)
+            .fromTo(visual.querySelectorAll('img'), { scale: 1.12 }, { scale: 1, duration: 1.6, ease: 'expo.out' }, 0.45);
+          if (rest.length) tl.fromTo(rest, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.8, ease: 'power2.out', stagger: 0.08 }, 0.8);
+          tl.add(function () { gsap.set(menu, { clearProps: 'clipPath' }); });
         }
         var first = menu.querySelector('[data-menu-link]') || menu.querySelector('a, button');
         if (first) first.focus({ preventScroll: true });
       } else {
         startScroll();
-        if (hasGsap() && !reduceMotion) gsap.to(menu, { autoAlpha: 0, duration: 0.3, ease: 'power2.in', onComplete: function () { gsap.set(menu, { clearProps: 'opacity,visibility' }); } });
+        if (animate) {
+          tl = gsap.timeline();
+          tl.to(links.concat(rest), { autoAlpha: 0, duration: 0.3, ease: 'power2.in' }, 0)
+            .fromTo(menu, { clipPath: 'inset(0% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.8, ease: 'expo.inOut' }, 0.1)
+            .add(function () { gsap.set(menu, { clearProps: 'opacity,visibility,clipPath' }); gsap.set(links.concat(rest), { clearProps: 'opacity,visibility,transform' }); });
+        }
         if (lastFocus) lastFocus.focus({ preventScroll: true });
       }
     }
@@ -220,8 +250,10 @@
         panels.forEach(function (p) {
           var on = p.getAttribute('data-season-panel') === key;
           p.hidden = !on;
-          if (on && animate && hasGsap() && !reduceMotion) gsap.fromTo(p, { autoAlpha: 0, y: '0.75em' }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'expo.out' });
+          if (on && animate && hasGsap() && !reduceMotion) gsap.fromTo(p, { autoAlpha: 0, y: '0.75em' }, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'expo.out' });
         });
+        // the shown panel's photo parallax needs fresh positions
+        if (animate && window.ScrollTrigger) ScrollTrigger.refresh();
       }
       tabs.forEach(function (t, i) {
         t.setAttribute('role', 'tab');
@@ -242,6 +274,10 @@
    * Horizontal card slider (home "Gelegenheden")
    * [data-slider] > [data-slider-track] (overflow-x scroll + snap in CSS)
    * [data-slider-prev] / [data-slider-next]  — greyed out at start/end
+   * Desktop (≥992px): the section pins and scrolling down moves the cards to the
+   * right first (Osmo "Horizontal Scrolling Sections" pattern). The arrows then
+   * scroll the page to the matching position, so both stay in sync.
+   * Opt out per section with data-slider-pin="false".
    * ------------------------------------------------------------------ */
   function sliders() {
     $$('[data-slider]').forEach(function (slider) {
@@ -249,6 +285,8 @@
       if (!track) return;
       var prev = slider.querySelector('[data-slider-prev]');
       var next = slider.querySelector('[data-slider-next]');
+      var pin = null;
+      function maxLeft() { return Math.max(0, track.scrollWidth - track.clientWidth); }
       function step() {
         var item = track.firstElementChild;
         while (item && getComputedStyle(item).display === 'contents') item = item.firstElementChild;
@@ -256,23 +294,52 @@
         return item ? item.getBoundingClientRect().width + gap : track.clientWidth * 0.8;
       }
       function update() {
-        var max = track.scrollWidth - track.clientWidth - 2;
+        var max = maxLeft() - 2;
         [[prev, track.scrollLeft <= 2], [next, track.scrollLeft >= max]].forEach(function (p) {
           if (!p[0]) return;
           p[0].classList.toggle('is-disabled', p[1]);
           p[0].setAttribute('aria-disabled', p[1] ? 'true' : 'false');
         });
       }
-      if (prev) prev.addEventListener('click', function (e) { e.preventDefault(); track.scrollBy({ left: -step(), behavior: reduceMotion ? 'auto' : 'smooth' }); });
-      if (next) next.addEventListener('click', function (e) { e.preventDefault(); track.scrollBy({ left: step(), behavior: reduceMotion ? 'auto' : 'smooth' }); });
+      function go(dir) {
+        var target = Math.min(maxLeft(), Math.max(0, track.scrollLeft + dir * step()));
+        if (pin && maxLeft() > 0) {
+          // pinned: move the page; onUpdate moves the cards
+          var y = pin.start + (target / maxLeft()) * (pin.end - pin.start);
+          if (lenis) lenis.scrollTo(y, { duration: 1.2 });
+          else window.scrollTo({ top: y, behavior: reduceMotion ? 'auto' : 'smooth' });
+          return;
+        }
+        track.scrollTo({ left: target, behavior: reduceMotion ? 'auto' : 'smooth' });
+      }
+      if (prev) prev.addEventListener('click', function (e) { e.preventDefault(); go(-1); });
+      if (next) next.addEventListener('click', function (e) { e.preventDefault(); go(1); });
       track.addEventListener('scroll', update, { passive: true });
       window.addEventListener('resize', update);
       update();
 
-      // mouse drag (touch uses native scrolling)
+      if (hasGsap() && window.ScrollTrigger && !reduceMotion && slider.getAttribute('data-slider-pin') !== 'false') {
+        gsap.matchMedia().add('(min-width: 992px)', function () {
+          if (maxLeft() < 10) return;
+          track.classList.add('is-pinned');
+          pin = ScrollTrigger.create({
+            trigger: slider,
+            // short sections pin in the middle of the screen, tall ones at the top
+            start: function () { return slider.offsetHeight < window.innerHeight ? 'center center' : 'top top'; },
+            end: function () { return '+=' + maxLeft(); },
+            pin: true,
+            anticipatePin: 1,
+            invalidateOnRefresh: true,
+            onUpdate: function (self) { track.scrollLeft = self.progress * maxLeft(); }
+          });
+          return function () { track.classList.remove('is-pinned'); if (pin) pin.kill(); pin = null; };
+        });
+      }
+
+      // mouse drag (touch uses native scrolling); off while the section is pinned
       var down = false, startX = 0, startLeft = 0, moved = false;
       track.addEventListener('pointerdown', function (e) {
-        if (e.pointerType !== 'mouse') return;
+        if (e.pointerType !== 'mouse' || pin) return;
         down = true; moved = false; startX = e.clientX; startLeft = track.scrollLeft;
         track.classList.add('is-dragging');
       });
@@ -697,6 +764,38 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Subtle image parallax (as on ownprimland.com)
+   * [data-parallax="inner"]  wrapper that clips; its <img> drifts a few % inside the frame
+   * [data-parallax="hero"]   same, but starts at rest and sinks while the hero scrolls away
+   * [data-parallax="drift"]  the whole block moves slightly against the scroll (desktop only)
+   * data-parallax-amount="6" percentage (inner/hero: of the image, drift: of the block)
+   * The image is scaled up a touch in CSS (html.lg-js only, never in the Designer).
+   * ------------------------------------------------------------------ */
+  function parallax() {
+    var els = $$('[data-parallax]');
+    if (!els.length || reduceMotion || !hasGsap() || !window.ScrollTrigger) return;
+    gsap.matchMedia().add({ desktop: '(min-width: 992px)', touch: '(max-width: 991px)' }, function (ctx) {
+      var desktop = ctx.conditions.desktop;
+      els.forEach(function (wrap) {
+        var type = wrap.getAttribute('data-parallax') || 'inner';
+        var amount = num(wrap.getAttribute('data-parallax-amount'), type === 'drift' ? 8 : 6) * (desktop ? 1 : 0.6);
+        if (type === 'drift') {
+          if (!desktop) return;
+          gsap.fromTo(wrap, { yPercent: amount }, { yPercent: -amount, ease: 'none', scrollTrigger: { trigger: wrap, start: 'top bottom', end: 'bottom top', scrub: true } });
+          return;
+        }
+        var img = wrap.tagName === 'IMG' ? wrap : wrap.querySelector('img');
+        if (!img) return;
+        if (type === 'hero') {
+          gsap.fromTo(img, { '--lg-py': '0%' }, { '--lg-py': amount + '%', ease: 'none', scrollTrigger: { trigger: wrap, start: 'top top', end: 'bottom top', scrub: true } });
+        } else {
+          gsap.fromTo(img, { '--lg-py': -amount + '%' }, { '--lg-py': amount + '%', ease: 'none', scrollTrigger: { trigger: wrap, start: 'top bottom', end: 'bottom top', scrub: true } });
+        }
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
    * Refresh ScrollTrigger once fonts and late images have settled
    * ------------------------------------------------------------------ */
   function refreshAfterLoad() {
@@ -722,6 +821,7 @@
     safe('toc', toc);
     safe('gotable', gotable);
     safe('reveal', reveal);
+    safe('parallax', parallax);
     safe('refreshAfterLoad', refreshAfterLoad);
     html.classList.remove('lg-reveal');
   }
