@@ -50,29 +50,34 @@ html.lg-reveal [data-reveal-group] { visibility: hidden; }
 
 /* ---------- 5. Header states ---------- */
 [data-nav] { transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease; }
-/* Over-image header becomes solid once you scroll (decision open — remove if not wanted) */
-[data-nav][data-nav-variant="over-image"][data-nav-scrolled="true"] {
-  background-color: var(--_colors---warm-white, #F7F3EC);
+/* Header over a hero image: transparent + white until you scroll (native styles = solid light header) */
+[data-nav][data-nav-variant="over-image"] { position: fixed; }
+[data-nav][data-nav-variant="over-image"]:not([data-nav-scrolled="true"]) {
+  background-color: transparent;
+  color: var(--_colors---white, #FFFFFF);
+  border-bottom-color: transparent;
+}
+[data-nav][data-nav-variant="over-image"]:not([data-nav-scrolled="true"]) .button {
+  background-color: var(--_colors---white, #FFFFFF);
   color: var(--_colors---dark-brown, #472F19);
-  border-bottom-color: var(--_colors---hairline, #CFC6B6);
 }
 html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 
 /* ---------- 6. Menu overlay ---------- */
 [data-menu] { visibility: hidden; opacity: 0; }
 [data-menu][data-menu-state="open"] { visibility: visible; opacity: 1; }
-.wf-design-mode [data-menu], .w-editor [data-menu] { visibility: visible; opacity: 1; }
+.wf-design-mode [data-menu], .w-editor [data-menu] { position: relative; visibility: visible; opacity: 1; z-index: 0; min-height: 56.25em; }
 [data-menu-link] { transition: color 0.4s ease, padding-left 0.6s cubic-bezier(0.19, 1, 0.22, 1); }
 [data-menu-link]::before {
   content: ""; position: absolute; left: 0; top: 50%; width: 2.5rem; height: 1px;
   background: var(--_colors---gold, #B8995A); transform: scaleX(0); transform-origin: left center;
   transition: transform 0.6s cubic-bezier(0.19, 1, 0.22, 1);
 }
-[data-menu-link].is-active { color: var(--_colors---dark-brown, #472F19); font-style: italic; padding-left: 0.75em; }
+[data-menu-link].is-active { color: var(--_colors---dark-brown, #472F19); font-style: italic; padding-left: 0.9em; }
 [data-menu-link].is-active::before { transform: scaleX(1); }
 [data-menu-visual] { opacity: 0; transition: opacity 0.6s ease; }
 [data-menu-visual].is-active,
-.wf-design-mode [data-menu-visual]:first-child { opacity: 1; } /* Designer: first visual visible */
+.wf-design-mode [data-menu-visual] { opacity: 1; } /* Designer: visuals visible */
 
 /* ---------- 7. Seasons block ---------- */
 [data-season-tab] { cursor: pointer; transition: color 0.4s ease; }

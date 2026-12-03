@@ -162,6 +162,9 @@
     // hover visuals
     var visuals = $$('[data-menu-visual]', menu);
     if (!visuals.length) return;
+    // CMS lists: empty keys fall back to the item index (links and visuals share filter + sort)
+    $$('[data-menu-link]', menu).forEach(function (l, i) { if (!l.getAttribute('data-menu-link')) l.setAttribute('data-menu-link', String(i)); });
+    visuals.forEach(function (v, i) { if (!v.getAttribute('data-menu-visual')) v.setAttribute('data-menu-visual', String(i)); });
     function show(key) {
       var found = false;
       visuals.forEach(function (v) {
