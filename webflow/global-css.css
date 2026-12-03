@@ -104,6 +104,13 @@ html.lg-menu-open [data-nav] { opacity: 0; pointer-events: none; }
 [data-seasons][data-season="autumn"] .seasons_text, [data-seasons][data-season="winter"] .seasons_text { color: color-mix(in srgb, var(--_colors---cream, #F3EEE6) 75%, transparent); }
 [data-seasons][data-season="autumn"] .text-link, [data-seasons][data-season="winter"] .text-link { color: var(--_colors---white, #FFFFFF); border-bottom-color: color-mix(in srgb, #FFFFFF 60%, transparent); }
 
+/* ---------- 7b. Agenda cards + photo tiles (home) ---------- */
+@media (hover: hover) {
+  .agenda_card:hover .agenda_image, .tile_component:hover .tile_image { transform: scale(1.03); }
+  .tile_component:hover .text-link { border-bottom-color: transparent; }
+  .tile_component:hover .text-link::after { animation: lg-underline 0.8s cubic-bezier(0.19, 1, 0.22, 1) forwards; }
+}
+
 /* ---------- 8. Card slider (home) ---------- */
 [data-slider-track] { scrollbar-width: none; -ms-overflow-style: none; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
 [data-slider-track]::-webkit-scrollbar { display: none; }
