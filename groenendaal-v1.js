@@ -375,6 +375,13 @@
    * and hide the whole block when nothing is left (CMS can also switch it off).
    * [data-agenda] (data-agenda-max="3")  >  items with data-event-end="2026-12-09"
    * ------------------------------------------------------------------ */
+  // Webflow binds dates in the site locale (nl): "februari 28, 2027". Map Dutch month names before parsing.
+  var NL_MONTHS = { januari: 'january', februari: 'february', maart: 'march', mei: 'may', juni: 'june', juli: 'july', augustus: 'august', oktober: 'october' };
+  function parseDate(raw) {
+    var s = String(raw).toLowerCase().replace(/[a-z]+/g, function (w) { return NL_MONTHS[w] || w; });
+    var d = new Date(s);
+    return isNaN(d) ? new Date(raw) : d;
+  }
   function agenda() {
     var today = new Date(); today.setHours(0, 0, 0, 0);
     $$('[data-agenda]').forEach(function (block) {
@@ -382,7 +389,7 @@
       var shown = 0;
       $$('[data-event-end]', block).forEach(function (item) {
         var raw = (item.getAttribute('data-event-end') || '').trim();
-        var end = raw ? new Date(raw) : null;
+        var end = raw ? parseDate(raw) : null;
         var past = end && !isNaN(end) && end < today;
         var host = item.closest('.w-dyn-item') || item;
         if (past || (max && shown >= max)) { host.remove(); return; }
