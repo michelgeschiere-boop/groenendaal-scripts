@@ -727,8 +727,19 @@
           });
           mo.observe(document.documentElement, { childList: true, subtree: true });
         }
+        // GoTable may open itself again later (resize, its own timers): only a click by the
+        // visitor may open it. A click on GoTable's own launcher moves focus into its iframe.
+        document.addEventListener('pointerdown', function (e) {
+          if (e.target.closest && e.target.closest('.reservation-widget-wrapper')) userAt = Date.now();
+        }, true);
+        window.addEventListener('blur', function () {
+          setTimeout(function () {
+            var a = document.activeElement;
+            if (a && a.tagName === 'IFRAME' && a.closest('.reservation-widget-wrapper')) userAt = Date.now();
+          }, 0);
+        });
         document.addEventListener('reservation-widget-expanded', function () {
-          if (Date.now() > quietUntil || Date.now() - userAt < 3000) return;
+          if (Date.now() - userAt < 3000) return;
           var w = widget(); if (w) w.api.collapse();
         });
         document.addEventListener('reservation-widget-collapsed', function () {
@@ -1174,6 +1185,90 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * History timeline (Het landgoed, [Section] Tijdlijn)
+   * Desktop: the section pins while you scroll; a gold line draws through the years,
+   * every dot lights up as the line reaches it, the year counts up from the previous one
+   * and a large year in the background follows along. Tablet/phone: vertical line that
+   * fills while scrolling, each moment lights up as it passes.
+   * Designer and no-JS: the static row of years (nothing is hidden in CSS).
+   * ------------------------------------------------------------------ */
+  function timeline() {
+    if (!hasGsap() || !window.ScrollTrigger || reduceMotion) return;
+    $$('.timeline_section').forEach(function (sec) {
+      var list = sec.querySelector('.timeline_list');
+      var items = list ? $$('.timeline_item', list) : [];
+      if (items.length < 2) return;
+      list.removeAttribute('data-reveal-group');
+      list.classList.add('is-tl');
+      var track = document.createElement('div'); track.className = 'timeline_track'; track.setAttribute('aria-hidden', 'true');
+      var fill = document.createElement('div'); fill.className = 'timeline_fill';
+      track.appendChild(fill); list.appendChild(track);
+      var ghost = document.createElement('div'); ghost.className = 'timeline_ghost'; ghost.setAttribute('aria-hidden', 'true');
+      sec.appendChild(ghost);
+      var data = items.map(function (it) {
+        var y = it.querySelector('.timeline_year'), t = it.querySelector('.timeline_text'), d = it.querySelector('.timeline_dot');
+        var label = y ? y.textContent.trim() : '';
+        var nums = label.match(/\d{3,4}/g) || [];
+        return { el: it, year: y, text: t, dot: d, label: label, last: nums.length ? +nums[nums.length - 1] : null, single: /^\d{4}$/.test(label) };
+      });
+      var countUp = function (d, i, tl, at) {
+        var prev = i > 0 ? data[i - 1].last : null;
+        if (!d.single || prev === null || !d.year) return;
+        var o = { v: prev };
+        tl.fromTo(o, { v: prev }, { v: d.last, duration: 0.5, ease: 'power2.out', onUpdate: function () { d.year.textContent = Math.round(o.v); } }, at);
+      };
+      var lightUp = function (d, tl, at) {
+        tl.fromTo(d.dot, { scale: 1, backgroundColor: '#F2EDE4', boxShadow: 'inset 0 0 0 1px rgba(71,47,25,0.35)' }, { scale: 1.9, backgroundColor: '#B8995A', boxShadow: 'inset 0 0 0 1px rgba(184,153,90,1)', duration: 0.18, ease: 'back.out(3)' }, at)
+          .to(d.dot, { scale: 1, duration: 0.25, ease: 'power2.out' }, at + 0.2)
+          .fromTo(d.year, { yPercent: 45, autoAlpha: 0 }, { yPercent: 0, autoAlpha: 1, duration: 0.35, ease: 'power3.out' }, at)
+          .fromTo(d.text, { y: '0.75em', autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.35, ease: 'power3.out' }, at + 0.08);
+      };
+      var setGhost = function (i) {
+        var d = data[Math.max(0, i)];
+        var txt = d.last ? String(d.last) : d.label;
+        if (ghost.textContent !== txt) { ghost.textContent = txt; gsap.fromTo(ghost, { autoAlpha: 0, yPercent: 8 }, { autoAlpha: 1, yPercent: 0, duration: 0.6, ease: 'expo.out', overwrite: true }); }
+      };
+      var mm = gsap.matchMedia();
+      mm.add('(min-width: 992px)', function () {
+        list.classList.add('is-row'); sec.classList.add('tl-pin');
+        var listW = function () { return list.getBoundingClientRect().width || 1; };
+        var pos = data.map(function (d) { return d.el.getBoundingClientRect().left - list.getBoundingClientRect().left; });
+        var total = items.length;
+        var tl = gsap.timeline({ defaults: { ease: 'none' } });
+        tl.fromTo(fill, { scaleX: 0 }, { scaleX: 1, duration: total, ease: 'none' }, 0);
+        data.forEach(function (d, i) {
+          var at = Math.max(0, pos[i] / listW()) * total;
+          lightUp(d, tl, at);
+          countUp(d, i, tl, at);
+        });
+        tl.to({}, { duration: 0.6 });
+        var st = ScrollTrigger.create({
+          trigger: sec, start: 'top top', end: function () { return '+=' + Math.round(window.innerHeight * (0.45 * total)); },
+          pin: true, scrub: 0.8, animation: tl, anticipatePin: 1,
+          onUpdate: function (self) {
+            var t = self.progress * tl.duration(), idx = -1;
+            data.forEach(function (d, i) { if (t >= Math.max(0, pos[i] / listW()) * total - 0.01) idx = i; });
+            setGhost(idx);
+          }
+        });
+        setGhost(0);
+        return function () { st.kill(); tl.kill(); list.classList.remove('is-row'); sec.classList.remove('tl-pin'); gsap.set(data.map(function (d) { return [d.dot, d.year, d.text]; }).flat().concat([fill]), { clearProps: 'all' }); data.forEach(function (d) { if (d.year) d.year.textContent = d.label; }); };
+      });
+      mm.add('(max-width: 991px)', function () {
+        list.classList.add('is-col');
+        var tw = gsap.fromTo(fill, { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: { trigger: list, start: 'top 70%', end: 'bottom 60%', scrub: 0.6 } });
+        var sts = data.map(function (d, i) {
+          var tl = gsap.timeline({ paused: true });
+          lightUp(d, tl, 0); countUp(d, i, tl, 0);
+          return ScrollTrigger.create({ trigger: d.el, start: 'top 68%', onEnter: function () { tl.play(); setGhost(i); }, onLeaveBack: function () { tl.reverse(); setGhost(i - 1); } });
+        });
+        gsap.set(data.map(function (d) { return [d.year, d.text]; }).flat(), { autoAlpha: 0 });
+        return function () { tw.scrollTrigger && tw.scrollTrigger.kill(); tw.kill(); sts.forEach(function (x) { x.kill(); }); list.classList.remove('is-col'); };
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
    * Subtle image parallax (as on ownprimland.com)
    * [data-parallax="inner"]  wrapper that clips; its <img> drifts a few % inside the frame
    * [data-parallax="hero"]   same, but starts at rest and sinks while the hero scrolls away
@@ -1227,6 +1322,7 @@
     safe('sliders', sliders);
     safe('accordions', accordions);
     safe('floorplans', floorplans);
+    safe('timeline', timeline);
     safe('showcase', showcase);
     safe('toc', toc);
     safe('prefill', prefill);
