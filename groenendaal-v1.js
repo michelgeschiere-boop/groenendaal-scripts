@@ -1215,7 +1215,7 @@
         var prev = i > 0 ? data[i - 1].last : null;
         if (!d.single || prev === null || !d.year) return;
         var o = { v: prev };
-        tl.fromTo(o, { v: prev }, { v: d.last, duration: 0.5, ease: 'power2.out', immediateRender: false, onUpdate: function () { d.year.textContent = Math.round(o.v); } }, at);
+        tl.fromTo(o, { v: prev }, { v: d.last, duration: 0.5, ease: 'power2.out', immediateRender: false, onUpdate: function () { d.year.textContent = this.progress() > 0 ? Math.round(o.v) : d.label; }, onReverseComplete: function () { d.year.textContent = d.label; } }, at);
       };
       var lightUp = function (d, tl, at) {
         tl.fromTo(d.dot, { scale: 1, backgroundColor: '#F2EDE4', boxShadow: 'inset 0 0 0 1px rgba(71,47,25,0.35)' }, { scale: 1.9, backgroundColor: '#B8995A', boxShadow: 'inset 0 0 0 1px rgba(184,153,90,1)', duration: 0.18, ease: 'back.out(3)' }, at)
@@ -1238,6 +1238,7 @@
         tl.fromTo(fill, { scaleX: 0 }, { scaleX: 1, duration: total, ease: 'none' }, 0);
         data.forEach(function (d, i) {
           var at = Math.max(0, pos[i] / listW()) * total;
+          if (i === 0) { tl.fromTo(d.dot, { backgroundColor: '#F2EDE4' }, { backgroundColor: '#B8995A', duration: 0.2 }, 0.05); return; }
           lightUp(d, tl, at);
           countUp(d, i, tl, at);
         });
@@ -1252,7 +1253,9 @@
           }
         });
         setGhost(0);
-        return function () { st.kill(); tl.kill(); list.classList.remove('is-row'); sec.classList.remove('tl-pin'); gsap.set(data.map(function (d) { return [d.dot, d.year, d.text]; }).flat().concat([fill]), { clearProps: 'all' }); data.forEach(function (d) { if (d.year) d.year.textContent = d.label; }); };
+        var restore = function () { var t = st.progress * tl.duration(); data.forEach(function (d, i) { if (d.year && t < Math.max(0, pos[i] / listW()) * total) d.year.textContent = d.label; }); };
+        ScrollTrigger.addEventListener('refresh', restore); restore();
+        return function () { ScrollTrigger.removeEventListener('refresh', restore); st.kill(); tl.kill(); list.classList.remove('is-row'); sec.classList.remove('tl-pin'); gsap.set(data.map(function (d) { return [d.dot, d.year, d.text]; }).flat().concat([fill]), { clearProps: 'all' }); data.forEach(function (d) { if (d.year) d.year.textContent = d.label; }); };
       });
       mm.add('(max-width: 991px)', function () {
         list.classList.add('is-col');
