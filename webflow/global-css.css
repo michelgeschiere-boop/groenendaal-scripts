@@ -117,7 +117,7 @@ html.lg-menu-open [data-nav] .button {
 /* ---------- 6. Menu overlay ---------- */
 [data-menu] { visibility: hidden; opacity: 0; }
 [data-menu][data-menu-state="open"] { visibility: visible; opacity: 1; }
-.wf-design-mode [data-menu], .w-editor [data-menu] { position: relative; visibility: visible; opacity: 1; z-index: 0; min-height: 56.25em; }
+/* menu stays hidden in the Designer/Editor too (edit it by opening the [Global] Menu component; select via Navigator) */
 [data-menu-link] { transition: color 0.4s ease, padding-left 0.6s cubic-bezier(0.19, 1, 0.22, 1); }
 [data-menu-link]::before {
   content: ""; position: absolute; left: 0; top: 50%; width: 2.5rem; height: 1px;
