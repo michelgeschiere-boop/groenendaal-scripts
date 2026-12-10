@@ -27,6 +27,8 @@ html.lg-reveal h1, html.lg-reveal h2, html.lg-reveal .seasons_panel-title, html.
 html.lg-reveal [data-nav] h1, html.lg-reveal [data-nav] h2, html.lg-reveal [data-menu] h2, html.lg-reveal [data-split="false"] { visibility: visible; }
 /* room in the mask for descenders and italic overhang */
 .lg-line-mask { padding: 0 0.1em 0.14em; margin: 0 -0.1em -0.14em; }
+/* SplitText clones inline title spans per line; the empty clones must not add their margin */
+.lg-line span:empty { display: none; }
 
 /* ---------- 3. Text links: the native underline (border) empties to the right, then fills from the left ---------- */
 .text-link, .menu_small-link { position: relative; }
@@ -160,6 +162,13 @@ html.lg-menu-open [data-nav] .button {
   .tile_component:hover .text-link::after { animation: lg-underline 1.1s forwards; }
 }
 
+/* ---------- 7c. Option cards (Zakelijk / Privé): staggered three-column variant + photo hover ---------- */
+.options_grid.w-variant-bc57ca28-110e-4385-5f96-e70b5db9ed0b .option_image-wrap { aspect-ratio: 423 / 520; }
+@media screen and (min-width: 768px) {
+  .options_grid.w-variant-bc57ca28-110e-4385-5f96-e70b5db9ed0b > .slot_contents > :nth-child(3n+2) { margin-top: 2.5em; }
+}
+@media (hover: hover) { .option_card:hover .option_image { transform: scale(1.03); } }
+
 /* ---------- 8. Card slider (home) ---------- */
 [data-slider-track] { scrollbar-width: none; -ms-overflow-style: none; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
 [data-slider-track]::-webkit-scrollbar { display: none; }
@@ -190,6 +199,13 @@ html.lg-js [data-parallax="inner"] img, html.lg-js [data-parallax="hero"] img { 
   [data-room]:not(.is-static):not(.is-active):hover { background-color: color-mix(in srgb, var(--_colors---gold, #B8995A) 25%, var(--_colors---room-beige, #EADFCB)); }
 }
 [data-room-item][hidden] { display: none !important; }
+/* the drawing scales with its box: label sizes follow the canvas width (792 px design) */
+.floorplan_canvas { container-type: inline-size; }
+.floorplan_name { font-size: 1.77cqw; }
+.floorplan_sub { font-size: 1.2cqw; }
+.floorplan_area.is-keuken .floorplan_name, .floorplan_area.is-kantoor .floorplan_name, .floorplan_area.is-hal .floorplan_name, .floorplan_area.is-garderobe .floorplan_name { font-size: 1.52cqw; }
+.floorplan_tag { font-size: 1.07cqw; }
+[data-room].is-active .floorplan_sub { color: inherit; }
 .wf-design-mode [data-room-item]:not(:first-child) { display: none; } /* Designer: show the default room */
 
 /* ---------- 11. Agenda ---------- */
@@ -208,11 +224,21 @@ html.lg-js [data-parallax="inner"] img, html.lg-js [data-parallax="hero"] img { 
   [data-showcase-slider-frame]:hover img { transform: scale(1.03); }
 }
 [data-showcase-slider-gallery], [data-showcase-slider-details] { display: none; }
-[data-showcase-slider-viewer] { position: absolute; inset: 0; z-index: 2; }
+[data-showcase-slider-viewer] { position: absolute; inset: 0; z-index: 2; display: none; }
+[data-showcase-slider-state="open"] > [data-showcase-slider-viewer]:not([hidden]) { display: block; }
 [data-showcase-slider-viewer][hidden] { display: none; }
+/* slot wrappers (display: contents) keep the loop items in one row */
+[data-showcase-slider-list] { display: flex; flex-wrap: nowrap; }
+[data-showcase-slider-item] { flex: none; }
+/* opened state needs room for the big slides, the controls and the text */
+[data-showcase-slider][data-showcase-slider-state="open"] { min-height: calc(33.25em * 1.25 + 12em); }
 [data-showcase-slider-viewer-track] { display: flex; gap: var(--_spacing---gap, 1em); will-change: transform; }
 .showcase_slide { flex: none; width: 33.25em; aspect-ratio: 4 / 5; overflow: clip; }
 .showcase_slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media screen and (max-width: 767px) {
+  .showcase_slide { width: 78vw; }
+  [data-showcase-slider][data-showcase-slider-state="open"] { min-height: calc(78vw * 1.25 + 14em); }
+}
 
 /* ---------- 13. Legal table of contents ---------- */
 [data-toc] a { transition: color 0.4s ease; }
