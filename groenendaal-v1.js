@@ -745,6 +745,8 @@
       (function settle(n) {
         var w = widget();
         if (isReady(w)) {
+          // accessible name for the widget iframe (Lighthouse frame-title)
+          Array.prototype.forEach.call(document.querySelectorAll('iframe[id^="iframe_gotable"]:not([title]), .reservation-widget-wrapper iframe:not([title])'), function (f) { f.setAttribute('title', 'Reserveer een tafel bij Landgoed Groenendaal'); });
           setTimeout(function () {
             if (Date.now() - userAt < 3000) return;
             if (w.el.classList.contains('reservation-widget-floating-expanded')) w.api.collapse(); else unquiet();
