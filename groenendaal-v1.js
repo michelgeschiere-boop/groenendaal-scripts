@@ -888,7 +888,21 @@
     var prevBtn = viewer.querySelector('[data-showcase-slider-prev]');
     var nextBtn = viewer.querySelector('[data-showcase-slider-next]');
     var closeBtn = viewer.querySelector('[data-showcase-slider-close]');
-    var chrome = $$('.moments_viewer-controls, [data-showcase-slider-slot]', viewer);
+    // the open view is a popup over the page: own backdrop + close button, lives in <body>
+    var backdrop = document.createElement('div');
+    backdrop.className = 'showcase_backdrop';
+    viewer.insertBefore(backdrop, viewer.firstChild);
+    var xBtn = document.createElement('button');
+    xBtn.type = 'button';
+    xBtn.className = 'lg-modal_close showcase_close';
+    xBtn.setAttribute('aria-label', 'Sluiten');
+    xBtn.innerHTML = '<span></span><span></span>';
+    viewer.appendChild(xBtn);
+    viewer.classList.add('is-popup');
+    viewer.setAttribute('role', 'dialog');
+    viewer.setAttribute('aria-modal', 'true');
+    document.body.appendChild(viewer);
+    var chrome = $$('.moments_viewer-controls, [data-showcase-slider-slot]', viewer).concat([xBtn]);
     viewer.hidden = false;
     viewer.inert = true;
     root.setAttribute('data-showcase-slider-state', 'closed');
@@ -918,8 +932,16 @@
       });
     };
 
-    var base = new window.Smooothy(list, { infinite: true, snap: true, onResize: matchInput });
-    var baseTrack = createTrack(base, images, true);
+    // closed row starts on the content edge (same left as the title), not centred
+    var edge = root.querySelector('.container-large');
+    var alignLeft = function () {
+      var l = edge ? edge.getBoundingClientRect().left - list.getBoundingClientRect().left : 0;
+      list.style.setProperty('--sc-left', Math.max(0, Math.round(l)) + 'px');
+    };
+    alignLeft();
+    window.addEventListener('resize', alignLeft);
+    var base = new window.Smooothy(list, { infinite: false, snap: true, onResize: matchInput });
+    var baseTrack = createTrack(base, images, false);
     list.addEventListener('scroll', function () { list.scrollLeft = 0; });
 
     function bestSrc(img) {
@@ -980,10 +1002,13 @@
     function setOpen(open) {
       isOpen = open;
       root.setAttribute('data-showcase-slider-state', open ? 'open' : 'closed');
+      viewer.classList.toggle('is-open', open);
+      html.classList.toggle('lg-popup-open', open);
       list.inert = open;
       viewer.inert = !open;
       base.paused = open;
-      if (window.ScrollTrigger) ScrollTrigger.refresh();
+      if (lenis) { if (open) lenis.stop(); else lenis.start(); }
+      html.style.overflow = open ? 'hidden' : '';
     }
     function open(index, fromKeyboard) {
       if (busy || isOpen) return;
@@ -1001,25 +1026,16 @@
       active.slider.resize();
       renderParallax(active.track);
       updateViewer(0);
-      // keep the whole project view (photo + arrows) on screen
-      var navEl = document.querySelector('[data-nav]');
-      var y = root.getBoundingClientRect().top + window.scrollY - (navEl ? navEl.offsetHeight : 80) - 16;
-      if (lenis) lenis.scrollTo(y, { duration: 1.1 }); else window.scrollTo({ top: y, behavior: reduceMotion ? 'auto' : 'smooth' });
-
       var move = offset(frames[index], active.frames[0]);
-      var push = root.offsetWidth * 0.35;
+      var push = window.innerWidth * 0.25;
       var tl = gsap.timeline({ defaults: { ease: 'expo.inOut' }, onComplete: function () { busy = false; } });
       tl.set(frames[index], { autoAlpha: 0 })
-        .fromTo(active.frames[0], { x: move.x, y: move.y, scale: move.scale }, { x: 0, y: 0, scale: 1, duration: 1.1 })
-        .fromTo(active.images[0], { xPercent: gsap.getProperty(images[index], 'xPercent') }, { xPercent: gsap.getProperty(active.images[0], 'xPercent'), duration: 1.1 }, '<')
-        .to(others(index), {
-          x: function (i, el) { return Math.sign(centerX(el) - centerX(frames[index])) * push; },
-          autoAlpha: 0, duration: 1
-        }, '<')
-        .to(infos[index].concat(bar ? [bar] : []), { autoAlpha: 0, duration: 0.3, ease: 'power1.out' }, '<')
-        .fromTo(active.frames.slice(1), { x: push * 0.6, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 1, ease: 'expo.out', stagger: 0.05 }, '<+=0.6')
-        .fromTo(chrome, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.5, ease: 'power1.out' }, '<');
-      if (fromKeyboard && closeBtn) tl.call(function () { closeBtn.focus({ preventScroll: true }); }, null, 0.65);
+        .fromTo(backdrop, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.5, ease: 'power2.out' }, 0)
+        .fromTo(active.frames[0], { x: move.x, y: move.y, scale: move.scale }, { x: 0, y: 0, scale: 1, duration: 1 }, 0)
+        .fromTo(active.images[0], { xPercent: gsap.getProperty(images[index], 'xPercent') }, { xPercent: gsap.getProperty(active.images[0], 'xPercent'), duration: 1 }, 0)
+        .fromTo(active.frames.slice(1), { x: push, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.9, ease: 'expo.out', stagger: 0.05 }, 0.45)
+        .fromTo(chrome, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.5, ease: 'power1.out' }, 0.5);
+      if (fromKeyboard) tl.call(function () { xBtn.focus({ preventScroll: true }); }, null, 0.6);
       if (reduceMotion) tl.progress(1);
     }
     function close() {
@@ -1028,28 +1044,27 @@
       var cur = active.slider.currentSlide || 0;
       var frame = active.frames[cur];
       var move = offset(frames[activeIndex], frame);
-      var push = root.offsetWidth * 0.35;
+      var push = window.innerWidth * 0.2;
       var tl = gsap.timeline({
         defaults: { ease: 'expo.inOut' },
         onComplete: function () {
-          gsap.set(active.frames.concat(others(-1)), { clearProps: 'transform,opacity,visibility' });
+          gsap.set(active.frames.concat([frames[activeIndex]]), { clearProps: 'transform,opacity,visibility' });
           active.slider.paused = true;
           setOpen(false);
           busy = false;
           frames[activeIndex].focus({ preventScroll: true });
         }
       });
-      tl.to(frame, { x: '+=' + move.x, y: '+=' + move.y, scale: move.scale, duration: 1.1 })
-        .to(active.images[cur], { xPercent: gsap.getProperty(images[activeIndex], 'xPercent'), duration: 1.1 }, '<')
+      tl.to(frame, { x: '+=' + move.x, y: '+=' + move.y, scale: move.scale, duration: 0.9 }, 0)
+        .to(active.images[cur], { xPercent: gsap.getProperty(images[activeIndex], 'xPercent'), duration: 0.9 }, 0)
         .to(active.frames.filter(function (f) { return f !== frame; }), {
-          x: function (i, el) { return Math.sign(centerX(el) - centerX(frame)) * push * 0.6; },
-          autoAlpha: 0, duration: 0.6, ease: 'power3.in'
-        }, '<')
-        .to(chrome, { autoAlpha: 0, duration: 0.3, ease: 'power1.out' }, '<')
-        .to(others(activeIndex), { x: 0, autoAlpha: 1, duration: 1 }, '<+=0.1')
-        .to(infos[activeIndex].concat(bar ? [bar] : []), { autoAlpha: 1, duration: 0.5, ease: 'power1.out' }, 0.8)
-        .set(frames[activeIndex], { autoAlpha: 1 }, '<')
-        .to(frame, { autoAlpha: 0, duration: 0.3, ease: 'power1.out' }, '<');
+          x: function (i, el) { return Math.sign(centerX(el) - centerX(frame)) * push; },
+          autoAlpha: 0, duration: 0.5, ease: 'power3.in'
+        }, 0)
+        .to(chrome, { autoAlpha: 0, duration: 0.3, ease: 'power1.out' }, 0)
+        .to(backdrop, { autoAlpha: 0, duration: 0.45, ease: 'power2.inOut' }, 0.4)
+        .set(frames[activeIndex], { autoAlpha: 1 }, 0.9)
+        .set(frame, { autoAlpha: 0 }, 0.9);
       if (reduceMotion) tl.progress(1);
     }
 
@@ -1062,10 +1077,12 @@
       frame.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i, true); } });
       frame.addEventListener('focus', function () {
         if (isOpen || !frame.matches(':focus-visible')) return;
-        base.target = -i + count * Math.round((base.target + i) / count);
+        base.target = -i;
       });
     });
     if (closeBtn) closeBtn.addEventListener('click', function (e) { e.preventDefault(); close(); });
+    xBtn.addEventListener('click', function (e) { e.preventDefault(); close(); });
+    backdrop.addEventListener('click', function () { close(); });
     if (prevBtn) prevBtn.addEventListener('click', function (e) { e.preventDefault(); if (active) active.slider.goToPrev(); });
     if (nextBtn) nextBtn.addEventListener('click', function (e) { e.preventDefault(); if (active) active.slider.goToNext(); });
     document.addEventListener('keydown', function (e) {

@@ -228,19 +228,26 @@ html.lg-js [data-parallax="inner"] img, html.lg-js [data-parallax="hero"] img { 
 [data-showcase-slider] .moment_item { width: var(--sc-slot); }
 [data-showcase-slider-gallery], [data-showcase-slider-details] { display: none; }
 [data-showcase-slider-frame] { cursor: pointer; overflow: clip; }
-html.lg-js [data-showcase-slider] .moments_list { margin-left: 0; column-gap: 0; padding-left: calc(50% - var(--sc-slot) / 2); overflow: hidden; touch-action: pan-y; user-select: none; cursor: grab; }
+html.lg-js [data-showcase-slider] .moments_list { margin-left: 0; column-gap: 0; padding-left: calc(var(--sc-left, 3.75em) - var(--sc-gap) / 2); overflow: hidden; touch-action: pan-y; user-select: none; cursor: grab; }
 html.lg-js [data-showcase-slider] .moment_item { flex: 0 0 var(--sc-slot); padding-left: calc(var(--sc-gap) / 2); padding-right: calc(var(--sc-gap) / 2); }
 html.lg-js [data-showcase-slider] .moment_image { position: absolute; top: 0; left: -10%; width: 120%; max-width: none; height: 100%; }
 /* project view: stacked on the slider, hidden until a moment opens */
 html.lg-js [data-showcase-slider-viewer] { display: flex; flex-direction: column; justify-content: center; visibility: hidden; pointer-events: none; }
+/* open moment = popup over the page (viewer is moved to <body> by the script; the page can't scroll meanwhile) */
+html.lg-js [data-showcase-slider-viewer].is-popup { position: fixed; inset: 0; z-index: 150; width: auto; height: auto; padding: 4.5em 0 2.5em; overscroll-behavior: contain;
+  --sc-gap: 1.5em; --sc-viewer-slot: min(36em, 80vw, calc((100svh - 14em) * 0.8)); }
+[data-showcase-slider-viewer].is-popup > * { position: relative; }
+[data-showcase-slider-viewer].is-popup > .showcase_backdrop { position: absolute; inset: 0; background-color: var(--_colors---sand, #F2EDE4); }
+[data-showcase-slider-viewer].is-popup > .showcase_close { position: absolute; top: 1.25em; right: 1.25em; }
+@media screen and (max-width: 767px) { html.lg-js [data-showcase-slider-viewer].is-popup { padding: 4em 0 1.5em; --sc-viewer-slot: min(86vw, calc((100svh - 13em) * 0.8)); } }
 html.lg-js [data-showcase-slider-viewer][hidden] { display: flex; }
-html [data-showcase-slider][data-showcase-slider-state="open"] [data-showcase-slider-viewer] { visibility: visible; pointer-events: auto; }
+html.lg-js [data-showcase-slider-viewer].is-open { visibility: visible; pointer-events: auto; }
+html.lg-popup-open .reservation-widget-wrapper-floating { visibility: hidden !important; }
 [data-showcase-slider-state="open"] [data-showcase-slider-list] { pointer-events: none; }
-[data-showcase-slider][data-showcase-slider-state="open"] { min-height: calc(var(--sc-viewer-slot) * 1.25 + 9em); }
-html.lg-js [data-showcase-slider] .moments_viewer-stage { padding-left: 0; padding-right: 0; }
+html.lg-js [data-showcase-slider-viewer] .moments_viewer-stage { padding-left: 0; padding-right: 0; }
 [data-showcase-slider-viewer-track] { display: grid; grid-template-columns: minmax(0, 1fr); }
 .showcase_viewer-list { grid-area: 1 / 1; display: flex; overflow: hidden; padding-left: calc(50% - var(--sc-viewer-slot) / 2); visibility: hidden; touch-action: pan-y; user-select: none; cursor: grab; }
-[data-showcase-slider-state="open"] .showcase_viewer-list.is-active { visibility: visible; }
+[data-showcase-slider-viewer].is-open .showcase_viewer-list.is-active { visibility: visible; }
 .showcase_slide { flex: 0 0 var(--sc-viewer-slot); padding-left: calc(var(--sc-gap) / 2); padding-right: calc(var(--sc-gap) / 2); }
 .showcase_frame { position: relative; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; background-color: var(--_colors---sand, #F2EDE4); }
 .showcase_frame img { position: absolute; top: 0; left: -10%; width: 120%; max-width: none; height: 100%; object-fit: cover; display: block; pointer-events: none; }
