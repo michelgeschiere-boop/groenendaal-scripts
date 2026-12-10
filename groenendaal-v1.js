@@ -806,6 +806,51 @@
     });
     var idle = function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1500); })(load, { timeout: 4000 }); };
     if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
+
+    // keep the closed launcher out of the way: hidden while the menu is open, while the footer
+    // (address, phone, links) is on screen and whenever a link, button or form field sits under it.
+    // On phones the launcher is not used at all (CSS); the compact button in the navbar opens the widget.
+    // Once someone opens the widget it always shows.
+    var footerOn = false, ticking = false;
+    var underLauncher = function () {
+      var w = document.querySelector('.reservation-widget-wrapper-floating.reservation-widget-floating-collapsed');
+      if (!w) return false;
+      var r = w.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      for (var x = r.left + 4; x < r.right; x += 28) {
+        for (var y = r.top + 4; y < r.bottom; y += 18) {
+          var els = document.elementsFromPoint(x, y);
+          for (var i = 0; i < els.length; i++) {
+            var el = els[i];
+            if (w.contains(el)) continue;
+            if (el.closest('.w-webflow-badge')) break;
+            if (el.closest('a, button, input, select, textarea, label, [role="button"]')) return true;
+            break;
+          }
+        }
+      }
+      return false;
+    };
+    var syncHide = function () {
+      ticking = false;
+      var hide = footerOn || html.classList.contains('lg-menu-open') || underLauncher();
+      if (html.classList.contains('lg-gt-hide') !== hide) html.classList.toggle('lg-gt-hide', hide);
+    };
+    var queue = function () { if (!ticking) { ticking = true; requestAnimationFrame(syncHide); } };
+    var menuWas = false;
+    if (window.MutationObserver) new MutationObserver(function () {
+      // only react to the menu opening or closing, not to our own toggle
+      var m = html.classList.contains('lg-menu-open');
+      if (m !== menuWas) { menuWas = m; queue(); }
+    }).observe(html, { attributes: true, attributeFilter: ['class'] });
+    var foot = document.querySelector('.footer_component, footer');
+    if (foot && window.IntersectionObserver) {
+      new IntersectionObserver(function (en) { footerOn = en[0].isIntersecting; queue(); }, { rootMargin: '0px 0px -40px 0px' }).observe(foot);
+    }
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    document.addEventListener('reservation-widget-collapsed', function () { setTimeout(queue, 50); });
+    setInterval(queue, 1500); // sliders and reveals move content without scrolling
   }
 
   /* ------------------------------------------------------------------ *
@@ -877,12 +922,23 @@
 
     var parallaxStrength = 8;
     var count = items.length;
-    var frames = items.map(function (it) { return it.querySelector('[data-showcase-slider-frame]'); });
+    // endless row: repeat the moments until the loop is wider than the screen, so no gap ever shows while wrapping
+    var slotPx = items[0].offsetWidth || 320;
+    var reps = Math.max(2, Math.ceil((window.innerWidth * 2.5) / (slotPx * count)));
+    var slides = items.slice();
+    for (var r = 1; r < reps; r++) {
+      items.forEach(function (it) {
+        var c = it.cloneNode(true);
+        c.setAttribute('aria-hidden', 'true');
+        c.removeAttribute('id');
+        $$('[id]', c).forEach(function (el) { el.removeAttribute('id'); });
+        list.appendChild(c);
+        slides.push(c);
+      });
+    }
+    var orig = function (k) { return ((k % count) + count) % count; };
+    var frames = slides.map(function (it) { return it.querySelector('[data-showcase-slider-frame]'); });
     var images = frames.map(function (f) { return f.querySelector('img'); });
-    var infos = items.map(function (it) { return $$('[data-showcase-slider-title], [data-showcase-slider-subtitle]', it); });
-    // what slides away when a moment opens: the visible parts of the other items (Smooothy owns the items' transform)
-    var cards = items.map(function (it) { return $$(':scope > :not([data-showcase-slider-gallery]):not([data-showcase-slider-details])', it); });
-    var others = function (index) { return cards.filter(function (c, i) { return i !== index; }).reduce(function (a, c) { return a.concat(c); }, []); };
     var bar = root.querySelector('[data-showcase-slider-bar]');
     var stage = viewer.querySelector('[data-showcase-slider-viewer-track]');
     var currentEl = viewer.querySelector('[data-showcase-slider-current]');
@@ -926,10 +982,11 @@
     };
     var renderParallax = function (track) {
       var sl = track.slider;
+      var n = track.setters.length;
       var ratio = sl.viewport.itemWidth / (sl.viewport.wrapperWidth / 2 || 1);
       var strength = reduceMotion ? 0 : parallaxStrength;
       track.setters.forEach(function (setX, i) {
-        var pos = track.loop ? gsap.utils.wrap(-count / 2, count / 2, i + sl.current) : i + sl.current;
+        var pos = track.loop ? gsap.utils.wrap(-n / 2, n / 2, i + sl.current) : i + sl.current;
         setX(-pos * ratio * strength);
       });
     };
@@ -942,8 +999,15 @@
     };
     alignLeft();
     window.addEventListener('resize', alignLeft);
-    var base = new window.Smooothy(list, { infinite: false, snap: true, onResize: matchInput });
-    var baseTrack = createTrack(base, images, false);
+    // move an endless slider to slide k along the shortest way round
+    var goNear = function (sl, k, n) {
+      var t = Math.round(-sl.target);
+      var d = (((k - t) % n) + n) % n;
+      if (d > n / 2) d -= n;
+      sl.target = -(t + d);
+    };
+    var base = new window.Smooothy(list, { infinite: true, snap: true, onResize: matchInput });
+    var baseTrack = createTrack(base, images, true);
     list.addEventListener('scroll', function () { list.scrollLeft = 0; });
 
     function bestSrc(img) {
@@ -954,10 +1018,10 @@
         .sort(function (x, y) { return y.w - x.w; })[0];
       return best ? best.u : img.src;
     }
-    function updateViewer(i) {
-      if (!active) return;
-      if (prevBtn) prevBtn.toggleAttribute('disabled', i <= 0);
-      if (nextBtn) nextBtn.toggleAttribute('disabled', i >= active.frames.length - 1);
+    function updateViewer() {
+      // endless in both directions: arrows always active
+      if (prevBtn) prevBtn.removeAttribute('disabled');
+      if (nextBtn) nextBtn.removeAttribute('disabled');
     }
     function buildProject(index) {
       if (projects[index]) return projects[index];
@@ -971,11 +1035,18 @@
       vlist.className = 'showcase_viewer-list';
       stage.appendChild(vlist);
       var vFrames = [], vImages = [];
-      sources.forEach(function (src, si) {
+      // repeat the photos so the endless open view never shows a gap
+      var vw = window.innerWidth, slot = Math.min(vw * 0.86, 760);
+      var vReps = Math.max(2, Math.ceil((vw * 2.5) / (slot * sources.length)));
+      var all = [];
+      for (var vr = 0; vr < vReps; vr++) all = all.concat(sources);
+      var nSrc = sources.length;
+      all.forEach(function (src, si) {
         var slide = document.createElement('div');
         slide.className = 'showcase_slide';
         slide.setAttribute('role', 'group');
-        slide.setAttribute('aria-label', (si + 1) + ' van ' + sources.length);
+        slide.setAttribute('aria-label', ((si % nSrc) + 1) + ' van ' + nSrc);
+        if (si >= nSrc) slide.setAttribute('aria-hidden', 'true');
         var frame = document.createElement('div');
         frame.className = 'showcase_frame';
         var img = document.createElement('img');
@@ -989,16 +1060,16 @@
         img.decoding = 'async';
         frame.appendChild(img);
         slide.appendChild(frame);
-        frame.addEventListener('click', function (e) { if (!wasDrag(e) && !busy) projects[index].slider.target = -si; });
+        frame.addEventListener('click', function (e) { if (!wasDrag(e) && !busy) goNear(projects[index].slider, si, all.length); });
         vlist.appendChild(slide);
         vFrames.push(frame); vImages.push(img);
       });
       var slider = new window.Smooothy(vlist, {
-        infinite: false, snap: true, onResize: matchInput,
-        onSlideChange: function (c) { updateViewer(c); }
+        infinite: true, snap: true, onResize: matchInput,
+        onSlideChange: function () { updateViewer(); }
       });
       vlist.addEventListener('scroll', function () { vlist.scrollLeft = 0; });
-      projects[index] = { list: vlist, slider: slider, frames: vFrames, images: vImages, track: createTrack(slider, vImages, false) };
+      projects[index] = { list: vlist, slider: slider, frames: vFrames, images: vImages, track: createTrack(slider, vImages, true) };
       return projects[index];
     }
     function setOpen(open) {
@@ -1012,10 +1083,11 @@
       if (lenis) { if (open) lenis.stop(); else lenis.start(); }
       html.style.overflow = open ? 'hidden' : '';
     }
-    function open(index, fromKeyboard) {
+    function open(k, fromKeyboard) {
       if (busy || isOpen) return;
       busy = true;
-      activeIndex = index;
+      var index = orig(k);
+      activeIndex = k;
       base.target = base.current;
       projects.forEach(function (p) { p.list.classList.remove('is-active'); });
       active = buildProject(index);
@@ -1027,15 +1099,16 @@
       active.slider.paused = false;
       active.slider.resize();
       renderParallax(active.track);
-      updateViewer(0);
-      var move = offset(frames[index], active.frames[0]);
+      updateViewer();
+      var move = offset(frames[k], active.frames[0]);
       var push = window.innerWidth * 0.25;
       var tl = gsap.timeline({ defaults: { ease: 'expo.inOut' }, onComplete: function () { busy = false; } });
-      tl.set(frames[index], { autoAlpha: 0 })
+      var first = active.frames[0];
+      tl.set(frames[k], { autoAlpha: 0 })
         .fromTo(backdrop, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.5, ease: 'power2.out' }, 0)
         .fromTo(active.frames[0], { x: move.x, y: move.y, scale: move.scale }, { x: 0, y: 0, scale: 1, duration: 1 }, 0)
-        .fromTo(active.images[0], { xPercent: gsap.getProperty(images[index], 'xPercent') }, { xPercent: gsap.getProperty(active.images[0], 'xPercent'), duration: 1 }, 0)
-        .fromTo(active.frames.slice(1), { x: push, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.9, ease: 'expo.out', stagger: 0.05 }, 0.45)
+        .fromTo(active.images[0], { xPercent: gsap.getProperty(images[k], 'xPercent') }, { xPercent: gsap.getProperty(active.images[0], 'xPercent'), duration: 1 }, 0)
+        .fromTo(active.frames.slice(1), { x: function (i, el) { return Math.sign(centerX(el) - centerX(first)) * push; }, autoAlpha: 0 }, { x: 0, autoAlpha: 1, duration: 0.9, ease: 'expo.out', stagger: 0.03 }, 0.45)
         .fromTo(chrome, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.5, ease: 'power1.out' }, 0.5);
       if (fromKeyboard) tl.call(function () { xBtn.focus({ preventScroll: true }); }, null, 0.6);
       if (reduceMotion) tl.progress(1);
@@ -1073,13 +1146,14 @@
     root.addEventListener('pointerdown', function (e) { pointerStartX = e.clientX; }, true);
     frames.forEach(function (frame, i) {
       if (frame.tagName !== 'BUTTON' && frame.tagName !== 'A') { frame.setAttribute('role', 'button'); frame.setAttribute('tabindex', '0'); }
-      var t = items[i].querySelector('[data-showcase-slider-title]');
+      if (i >= count) frame.setAttribute('tabindex', '-1');
+      var t = items[orig(i)].querySelector('[data-showcase-slider-title]');
       if (t) frame.setAttribute('aria-label', t.textContent.trim() + ' openen');
       frame.addEventListener('click', function (e) { if (!wasDrag(e)) open(i, e.detail === 0); });
       frame.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(i, true); } });
       frame.addEventListener('focus', function () {
         if (isOpen || !frame.matches(':focus-visible')) return;
-        base.target = -i;
+        goNear(base, i, slides.length);
       });
     });
     if (closeBtn) closeBtn.addEventListener('click', function (e) { e.preventDefault(); close(); });
