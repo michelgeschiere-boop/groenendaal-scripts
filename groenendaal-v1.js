@@ -395,7 +395,7 @@
         gsap.matchMedia().add('(min-width: 992px)', function () {
           if (maxLeft() < 10) return;
           track.classList.add('is-pinned');
-          // centre the visible block (heading → bottom of the cards) between the header and the
+          // place the visible block (heading → bottom of the cards) just under the header (30/70 split of the free space),
           // bottom of the screen, so the links under the cards never touch the bottom edge
           var head = slider.querySelector('h2, h3') || track;
           var blockTop = function () {
@@ -403,7 +403,7 @@
             var navH = navEl ? Math.min(navEl.offsetHeight, 96) : 80;
             var blockH = track.getBoundingClientRect().bottom - head.getBoundingClientRect().top;
             var room = window.innerHeight - navH;
-            return Math.round(navH + Math.max(24, (room - blockH) / 2));
+            return Math.round(navH + Math.max(20, (room - blockH) * 0.3));
           };
           pin = ScrollTrigger.create({
             trigger: head,

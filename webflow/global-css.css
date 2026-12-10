@@ -176,6 +176,8 @@ html.lg-menu-open [data-nav] .button {
 [data-slider-track] > *, [data-slider-track] > .slot_contents > * { scroll-snap-align: start; }
 [data-slider-track].is-dragging, [data-slider-track].is-pinned { scroll-snap-type: none; }
 [data-slider-track].is-dragging { cursor: grabbing; user-select: none; }
+/* on short laptop screens the cards get a bit smaller, so the pinned block (title → links) fits with room below */
+@media screen and (min-width: 992px) { [data-slider] .card_component { width: min(26.25em, calc((100svh - 22em) * 0.8)); } }
 
 /* ---------- 8b. Image parallax (live only; see data-parallax in the script) ---------- */
 html.lg-js [data-parallax="inner"], html.lg-js [data-parallax="hero"] { overflow: clip; }
@@ -217,10 +219,10 @@ html.lg-js [data-parallax="inner"] img, html.lg-js [data-parallax="hero"] img { 
 /* ---------- 12. Wedding moments (Osmo "Showcase Slider" pattern, Smooothy) ---------- */
 /* sizes follow the screen height too, so the whole block fits on a 14" laptop */
 [data-showcase-slider] {
-  --sc-slot: min(23.75em, 72vw, calc((100svh - 22em) * 0.8));
+  --sc-slot: min(22em, 72vw, calc((100svh - 26em) * 0.78));
   --sc-gap: 1.5em;
   --sc-grow: 1.35;
-  --sc-viewer-slot: min(calc(var(--sc-slot) * var(--sc-grow)), 86vw, calc((100svh - 14em) * 0.8));
+  --sc-viewer-slot: min(calc(var(--sc-slot) * var(--sc-grow)), 86vw, calc((100svh - 16em) * 0.78));
   position: relative;
 }
 [data-showcase-slider] .moment_item { width: var(--sc-slot); }
@@ -232,7 +234,7 @@ html.lg-js [data-showcase-slider] .moment_image { position: absolute; top: 0; le
 /* project view: stacked on the slider, hidden until a moment opens */
 html.lg-js [data-showcase-slider-viewer] { display: flex; flex-direction: column; justify-content: center; visibility: hidden; pointer-events: none; }
 html.lg-js [data-showcase-slider-viewer][hidden] { display: flex; }
-[data-showcase-slider-state="open"] [data-showcase-slider-viewer] { visibility: visible; pointer-events: auto; }
+html [data-showcase-slider][data-showcase-slider-state="open"] [data-showcase-slider-viewer] { visibility: visible; pointer-events: auto; }
 [data-showcase-slider-state="open"] [data-showcase-slider-list] { pointer-events: none; }
 [data-showcase-slider][data-showcase-slider-state="open"] { min-height: calc(var(--sc-viewer-slot) * 1.25 + 9em); }
 html.lg-js [data-showcase-slider] .moments_viewer-stage { padding-left: 0; padding-right: 0; }
@@ -293,6 +295,8 @@ select.form_input:has(option[value=""]:checked) { color: color-mix(in srgb, var(
 /* ---------- 15c. Line breaks: balanced headings, no lonely last words ---------- */
 h1, h2, h3, h4, .heading-style-display, .seasons_panel-title, .tile_title { text-wrap: balance; }
 p, .text-size-medium, .text-size-large { text-wrap: pretty; }
+/* page heroes (variant 'Pagina links'): long titles break onto two balanced lines */
+.hero_title:has(.w-variant-f7df17b9-935b-c9f4-b70a-c4b003bf959d) { max-width: 9em; }
 
 /* ---------- 15d. Modal (GoTable reservations + video lightbox; built by the script) ---------- */
 .lg-modal { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 2em; }
