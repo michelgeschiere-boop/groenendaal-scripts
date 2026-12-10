@@ -121,42 +121,6 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Home intro: the logo draws in centre screen, slides up out of view, the
-   * brown panel lifts off the hero, then the header and hero content come in.
-   * Only on the homepage and once per visit: the site head sets html.lg-loader
-   * (and a plain brown cover) before first paint when sessionStorage has no
-   * 'lg-intro-seen'. Never in the Designer (head code does not run there).
-   * ------------------------------------------------------------------ */
-  function intro() {
-    if (!html.classList.contains('lg-loader')) return;
-    var src = document.querySelector('[data-nav] .navbar_logo svg');
-    try { sessionStorage.setItem('lg-intro-seen', '1'); } catch (e) { /* private mode: show every time */ }
-    if (!src || !hasGsap() || reduceMotion) { html.classList.remove('lg-loader'); return; }
-
-    var el = document.createElement('div');
-    el.className = 'lg-loader';
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = '<div class="lg-loader_mask"><div class="lg-loader_logo"></div></div>';
-    var logo = el.querySelector('.lg-loader_logo');
-    logo.appendChild(src.cloneNode(true));
-    document.body.appendChild(el);
-    html.classList.remove('lg-loader'); // the head cover goes, the real panel sits on top now
-    if (lenis) lenis.stop();
-
-    var lift = 1.3;                                   // panel starts to lift
-    introUntil = performance.now() + (lift + 0.45) * 1000; // hero content starts while the panel is still moving
-    var tl = gsap.timeline({ onComplete: function () { el.remove(); if (lenis) lenis.start(); } });
-    tl.fromTo(logo, { clipPath: 'inset(0% 100% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 1, ease: 'expo.inOut' }, 0.1)
-      .fromTo(logo, { yPercent: 40 }, { yPercent: 0, duration: 1.1, ease: 'expo.out' }, 0.1)
-      .to(logo, { yPercent: -130, duration: 0.55, ease: 'expo.in' }, lift - 0.45)
-      .to(el, { yPercent: -100, duration: 1.1, ease: 'expo.inOut' }, lift);
-    var heroImg = document.querySelector('.hero_component img');
-    if (heroImg) tl.from(heroImg, { scale: 1.15, duration: 2, ease: 'expo.out', clearProps: 'transform' }, lift + 0.15);
-    var nav = document.querySelector('[data-nav]');
-    if (nav) tl.from(nav, { yPercent: -100, autoAlpha: 0, duration: 1.2, ease: 'expo.out', clearProps: 'transform,opacity,visibility' }, lift + 0.55);
-  }
-
-  /* ------------------------------------------------------------------ *
    * Headings: masked line reveal (Osmo "Masked Text Reveal", GSAP SplitText)
    * Automatic for every h1 / h2 plus .seasons_panel-title and .tile_title
    * (not in the header or menu). Add data-split="heading" to include another
@@ -915,7 +879,6 @@
     safe('agenda', agenda);
     safe('jobs', jobs);
     safe('smoothScroll', smoothScroll);
-    safe('intro', intro);
     safe('navigation', navigation);
     safe('seasons', seasons);
     safe('sliders', sliders);
@@ -929,7 +892,6 @@
     safe('parallax', parallax);
     safe('refreshAfterLoad', refreshAfterLoad);
     html.classList.remove('lg-reveal');
-    html.classList.remove('lg-loader'); // safety net if the intro could not run
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

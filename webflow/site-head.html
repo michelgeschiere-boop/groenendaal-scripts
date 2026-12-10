@@ -1,8 +1,6 @@
 <!-- Landgoed Groenendaal · Site settings → Custom code → Head -->
-<!-- 1. Classes on <html> before first paint: reveal pre-hide (3 s safety net) and the
-        homepage intro (once per visit, sessionStorage 'lg-intro-seen'; brown cover until the script takes over) -->
-<script>(function(h){h.classList.add('lg-js');var r=window.matchMedia('(prefers-reduced-motion: reduce)').matches;if(!r){h.classList.add('lg-reveal');setTimeout(function(){h.classList.remove('lg-reveal')},3000)}var s=null;try{s=sessionStorage.getItem('lg-intro-seen')}catch(e){}if(!r&&!s&&/^\/?$/.test(location.pathname)){h.classList.add('lg-loader');setTimeout(function(){h.classList.remove('lg-loader')},4500)}})(document.documentElement);</script>
-<style>html.lg-loader::after{content:"";position:fixed;inset:0;z-index:1000;background:#472F19}</style>
+<!-- 1. Classes on <html> before first paint (reveal pre-hide with a 3 s safety net) -->
+<script>(function(h){h.classList.add('lg-js');if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){h.classList.add('lg-reveal');setTimeout(function(){h.classList.remove('lg-reveal')},3000)}})(document.documentElement);</script>
 
 <!-- 2. Fonts: no visible swap. Replace FONT_URL_* with the uploaded font URLs
         from the published CSS (cdn.prod.website-files.com/…), then remove this comment. -->
