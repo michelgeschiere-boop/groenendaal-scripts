@@ -594,6 +594,14 @@
       });
     });
     links[0].classList.add('is-active');
+    // Ids are set by this script, so the browser could not jump to #hash on load: do it now.
+    var target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target && heads.indexOf(target) > -1) {
+      window.setTimeout(function () {
+        if (lenis) lenis.scrollTo(target, { offset: -120, immediate: true });
+        else target.scrollIntoView();
+      }, 60);
+    }
   }
 
   /* ------------------------------------------------------------------ *
