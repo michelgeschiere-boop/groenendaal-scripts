@@ -550,6 +550,17 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Prefill form fields from a bound attribute (e.g. the vacancy name)
+   * <input data-prefill="Chef de partie">
+   * ------------------------------------------------------------------ */
+  function prefill() {
+    $$('[data-prefill]').forEach(function (el) {
+      var v = (el.getAttribute('data-prefill') || '').trim();
+      if (v && !el.value) el.value = v;
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
    * Table of contents for the legal page
    * [data-toc] (empty list; template link = first child, optional)  ·  [data-toc-source] rich text
    * ------------------------------------------------------------------ */
@@ -886,6 +897,7 @@
     safe('floorplans', floorplans);
     safe('showcase', showcase);
     safe('toc', toc);
+    safe('prefill', prefill);
     safe('gotable', gotable);
     safe('splitHeadings', splitHeadings);
     safe('reveal', reveal);
