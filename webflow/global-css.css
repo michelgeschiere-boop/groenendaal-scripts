@@ -48,14 +48,14 @@ html.lg-reveal [data-nav] h1, html.lg-reveal [data-nav] h2, html.lg-reveal [data
 }
 
 /* ---------- 3b. Header & footer links (no line at rest): a line draws in from the left ---------- */
-.navbar_link, .navbar_lang-link, .menu_bottom-link { position: relative; }
-.navbar_link::after, .navbar_lang-link::after, .menu_bottom-link::after {
+.navbar_link, .navbar_lang-link, .menu_bottom-link, .footer_link, .footer_bottom-link { position: relative; }
+.navbar_link::after, .navbar_lang-link::after, .menu_bottom-link::after, .footer_link::after, .footer_bottom-link::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -0.2em; height: 1px;
   background: currentColor; transform: scaleX(0); transform-origin: right center; pointer-events: none;
   transition: transform 0.7s cubic-bezier(0.19, 1, 0.22, 1);
 }
 @media (hover: hover) {
-  .navbar_link:hover::after, .navbar_lang-link:hover::after, .menu_bottom-link:hover::after { transform: scaleX(1); transform-origin: left center; }
+  .navbar_link:hover::after, .navbar_lang-link:hover::after, .menu_bottom-link:hover::after, .footer_link:hover::after, .footer_bottom-link:hover::after { transform: scaleX(1); transform-origin: left center; }
 }
 
 /* ---------- 4. Buttons (Link Block + Text Block) ---------- */
@@ -139,8 +139,9 @@ html.lg-menu-open [data-nav] .button {
 /* Designer: all panels stacked, with breathing room */
 .wf-design-mode [data-season-panel] + [data-season-panel] { margin-top: 3em; }
 /* autumn & winter: dark brown, warm and cosy */
+[data-seasons][data-season="spring"], [data-seasons][data-season="summer"] { background-color: var(--_colors---sage-light, #E2E7DA); }
 [data-seasons][data-season="autumn"], [data-seasons][data-season="winter"] {
-  background-color: var(--_colors---dark-brown, #472F19);
+  background-color: color-mix(in srgb, var(--_colors---dark-brown, #472F19) 80%, var(--_colors---gold, #B8995A));
   color: var(--_colors---cream, #F3EEE6);
 }
 [data-seasons][data-season="autumn"] [data-season-tab]:not(.is-active),
@@ -157,7 +158,7 @@ html.lg-menu-open [data-nav] .button {
 
 /* ---------- 7b. Agenda cards + photo tiles (home) ---------- */
 @media (hover: hover) {
-  .agenda_card:hover .agenda_image, .tile_component:hover .tile_image { transform: scale(1.03); }
+  a.agenda_card[href]:hover .agenda_image, a.tile_component[href]:hover .tile_image { transform: scale(1.03); }
   .tile_component:hover .text-link { border-bottom-color: transparent; }
   .tile_component:hover .text-link::after { animation: lg-underline 1.1s forwards; }
 }
@@ -167,7 +168,7 @@ html.lg-menu-open [data-nav] .button {
 @media screen and (min-width: 768px) {
   .options_grid.w-variant-bc57ca28-110e-4385-5f96-e70b5db9ed0b > .slot_contents > :nth-child(3n+2) { margin-top: 2.5em; }
 }
-@media (hover: hover) { .option_card:hover .option_image { transform: scale(1.03); } }
+@media (hover: hover) { a.option_card:hover .option_image, .option_card:has(a[href]):hover .option_image { transform: scale(1.03); } }
 
 /* ---------- 8. Card slider (home) ---------- */
 [data-slider-track] { scrollbar-width: none; -ms-overflow-style: none; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
@@ -213,32 +214,35 @@ html.lg-js [data-parallax="inner"] img, html.lg-js [data-parallax="hero"] img { 
 [data-agenda]:has(.w-dyn-empty) { display: none; }
 .wf-design-mode [data-agenda]:has(.w-dyn-empty) { display: block; }
 
-/* ---------- 12. Wedding moments (showcase slider) ---------- */
-[data-showcase-slider] { position: relative; }
-[data-showcase-slider-list] { cursor: grab; touch-action: pan-y; user-select: none; }
-[data-showcase-slider-list].is-dragging { cursor: grabbing; }
-[data-showcase-slider-list] .w-dyn-items { flex-wrap: nowrap; }
-[data-showcase-slider-frame] { cursor: pointer; overflow: clip; }
-[data-showcase-slider-frame] img { transition: transform 1s cubic-bezier(0.19, 1, 0.22, 1); }
-@media (hover: hover) {
-  [data-showcase-slider-frame]:hover img { transform: scale(1.03); }
+/* ---------- 12. Wedding moments (Osmo "Showcase Slider" pattern, Smooothy) ---------- */
+/* sizes follow the screen height too, so the whole block fits on a 14" laptop */
+[data-showcase-slider] {
+  --sc-slot: min(23.75em, 72vw, calc((100svh - 22em) * 0.8));
+  --sc-gap: 1.5em;
+  --sc-grow: 1.35;
+  --sc-viewer-slot: min(calc(var(--sc-slot) * var(--sc-grow)), 86vw, calc((100svh - 14em) * 0.8));
+  position: relative;
 }
+[data-showcase-slider] .moment_item { width: var(--sc-slot); }
 [data-showcase-slider-gallery], [data-showcase-slider-details] { display: none; }
-[data-showcase-slider-viewer] { position: absolute; inset: 0; z-index: 2; display: none; }
-[data-showcase-slider-state="open"] > [data-showcase-slider-viewer]:not([hidden]) { display: block; }
-[data-showcase-slider-viewer][hidden] { display: none; }
-/* slot wrappers (display: contents) keep the loop items in one row */
-[data-showcase-slider-list] { display: flex; flex-wrap: nowrap; }
-[data-showcase-slider-item] { flex: none; }
-/* opened state needs room for the big slides, the controls and the text */
-[data-showcase-slider][data-showcase-slider-state="open"] { min-height: calc(33.25em * 1.25 + 12em); }
-[data-showcase-slider-viewer-track] { display: flex; gap: var(--_spacing---gap, 1em); will-change: transform; }
-.showcase_slide { flex: none; width: 33.25em; aspect-ratio: 4 / 5; overflow: clip; }
-.showcase_slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
-@media screen and (max-width: 767px) {
-  .showcase_slide { width: 78vw; }
-  [data-showcase-slider][data-showcase-slider-state="open"] { min-height: calc(78vw * 1.25 + 14em); }
-}
+[data-showcase-slider-frame] { cursor: pointer; overflow: clip; }
+html.lg-js [data-showcase-slider] .moments_list { margin-left: 0; column-gap: 0; padding-left: calc(50% - var(--sc-slot) / 2); overflow: hidden; touch-action: pan-y; user-select: none; cursor: grab; }
+html.lg-js [data-showcase-slider] .moment_item { flex: 0 0 var(--sc-slot); padding-left: calc(var(--sc-gap) / 2); padding-right: calc(var(--sc-gap) / 2); }
+html.lg-js [data-showcase-slider] .moment_image { position: absolute; top: 0; left: -10%; width: 120%; max-width: none; height: 100%; }
+/* project view: stacked on the slider, hidden until a moment opens */
+html.lg-js [data-showcase-slider-viewer] { display: flex; flex-direction: column; justify-content: center; visibility: hidden; pointer-events: none; }
+html.lg-js [data-showcase-slider-viewer][hidden] { display: flex; }
+[data-showcase-slider-state="open"] [data-showcase-slider-viewer] { visibility: visible; pointer-events: auto; }
+[data-showcase-slider-state="open"] [data-showcase-slider-list] { pointer-events: none; }
+[data-showcase-slider][data-showcase-slider-state="open"] { min-height: calc(var(--sc-viewer-slot) * 1.25 + 9em); }
+html.lg-js [data-showcase-slider] .moments_viewer-stage { padding-left: 0; padding-right: 0; }
+[data-showcase-slider-viewer-track] { display: grid; grid-template-columns: minmax(0, 1fr); }
+.showcase_viewer-list { grid-area: 1 / 1; display: flex; overflow: hidden; padding-left: calc(50% - var(--sc-viewer-slot) / 2); visibility: hidden; touch-action: pan-y; user-select: none; cursor: grab; }
+[data-showcase-slider-state="open"] .showcase_viewer-list.is-active { visibility: visible; }
+.showcase_slide { flex: 0 0 var(--sc-viewer-slot); padding-left: calc(var(--sc-gap) / 2); padding-right: calc(var(--sc-gap) / 2); }
+.showcase_frame { position: relative; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; background-color: var(--_colors---sand, #F2EDE4); }
+.showcase_frame img { position: absolute; top: 0; left: -10%; width: 120%; max-width: none; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+[data-showcase-slider-prev][disabled], [data-showcase-slider-next][disabled] { opacity: 0.3; pointer-events: none; }
 
 /* ---------- 13. Legal table of contents ---------- */
 [data-toc] a { transition: color 0.4s ease; }
@@ -285,6 +289,38 @@ select.form_input:has(option[value=""]:checked) { color: color-mix(in srgb, var(
 
 /* ---------- 15b. Featured menu: dash between courses ---------- */
 .feature-menu_course + .feature-menu_course::before { content: "\2013"; display: block; margin: 0.9em 0 1em; font-size: 0.875em; line-height: 1; color: var(--_colors---text-secondary, #7A6A5A); opacity: 0.6; }
+
+/* ---------- 15c. Line breaks: balanced headings, no lonely last words ---------- */
+h1, h2, h3, h4, .heading-style-display, .seasons_panel-title, .tile_title { text-wrap: balance; }
+p, .text-size-medium, .text-size-large { text-wrap: pretty; }
+
+/* ---------- 15d. Modal (GoTable reservations + video lightbox; built by the script) ---------- */
+.lg-modal { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 2em; }
+.lg-modal[hidden] { display: none; }
+.lg-modal_backdrop { position: absolute; inset: 0; background: color-mix(in srgb, var(--_colors---dark-brown, #472F19) 55%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: pointer; }
+.lg-modal_panel { position: relative; width: 100%; max-height: calc(100svh - 4em); display: flex; flex-direction: column; }
+.lg-modal.is-reserve .lg-modal_panel { max-width: 30em; background: var(--_colors---off-white, #FCFAF7); padding: 3.25em 1.25em 1.25em; overflow: auto; overscroll-behavior: contain; }
+.lg-modal.is-video .lg-modal_panel { max-width: min(78em, calc((100svh - 6em) * 16 / 9)); }
+.lg-modal_body { min-height: 0; }
+.lg-modal_video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; object-fit: contain; }
+.lg-modal_widget .reservation-widget-wrapper, .lg-modal_widget iframe { max-width: none !important; width: 100% !important; box-shadow: none !important; }
+.lg-modal_loading { margin: 1em 0; color: var(--_colors---text-secondary, #7A6A5A); font-size: 0.9375em; text-align: center; }
+.lg-modal_close { position: absolute; top: 0.5em; right: 0.5em; z-index: 2; width: 2.75em; height: 2.75em; border: 0; border-radius: 50%; background: transparent; color: var(--_colors---dark-brown, #472F19); cursor: pointer; }
+.lg-modal_close span { position: absolute; left: 50%; top: 50%; width: 1.1em; height: 1px; background: currentColor; transform: translate(-50%, -50%) rotate(45deg); }
+.lg-modal_close span + span { transform: translate(-50%, -50%) rotate(-45deg); }
+.lg-modal.is-video .lg-modal_close { top: -3em; right: 0; color: #FFFFFF; }
+@media (hover: hover) { .lg-modal_close:hover { background: color-mix(in srgb, currentColor 10%, transparent); } }
+@media screen and (max-width: 767px) {
+  .lg-modal { padding: 1em; }
+  .lg-modal.is-reserve { padding: 0; align-items: stretch; }
+  .lg-modal.is-reserve .lg-modal_panel { max-width: none; max-height: none; height: 100%; }
+}
+
+/* ---------- 15e. Home photo row: middle photo a little lower (as on Privé) ---------- */
+@media screen and (min-width: 768px) {
+  .photo-row > .slot_contents > :nth-child(2) { margin-top: 2.5em; }
+}
+.list-link_list:not(:has(a)) { display: none; }
 
 /* ---------- 16. Overlays that only belong on the live site ---------- */
 .wf-design-mode [data-live-only], .w-editor [data-live-only] { display: none !important; }
