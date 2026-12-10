@@ -1,0 +1,25 @@
+# Landgoed Groenendaal - www.landgoedgroenendaal.nl
+# Zoekmachines en AI-zoekdiensten zijn welkom. Alleen technische sjabloonpagina's blijven buiten beeld.
+
+User-agent: *
+Allow: /
+Disallow: /navigatie/
+Disallow: /events/
+
+# AI-zoekdiensten en -assistenten (ChatGPT, Claude, Perplexity, Gemini, Apple, Copilot)
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Bingbot
+Allow: /
+Disallow: /navigatie/
+Disallow: /events/
+
+Sitemap: https://www.landgoedgroenendaal.nl/sitemap.xml
