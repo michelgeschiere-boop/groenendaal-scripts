@@ -1215,7 +1215,7 @@
         var prev = i > 0 ? data[i - 1].last : null;
         if (!d.single || prev === null || !d.year) return;
         var o = { v: prev };
-        tl.fromTo(o, { v: prev }, { v: d.last, duration: 0.5, ease: 'power2.out', onUpdate: function () { d.year.textContent = Math.round(o.v); } }, at);
+        tl.fromTo(o, { v: prev }, { v: d.last, duration: 0.5, ease: 'power2.out', immediateRender: false, onUpdate: function () { d.year.textContent = Math.round(o.v); } }, at);
       };
       var lightUp = function (d, tl, at) {
         tl.fromTo(d.dot, { scale: 1, backgroundColor: '#F2EDE4', boxShadow: 'inset 0 0 0 1px rgba(71,47,25,0.35)' }, { scale: 1.9, backgroundColor: '#B8995A', boxShadow: 'inset 0 0 0 1px rgba(184,153,90,1)', duration: 0.18, ease: 'back.out(3)' }, at)
