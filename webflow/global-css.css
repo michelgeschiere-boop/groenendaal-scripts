@@ -333,3 +333,7 @@ p, .text-size-medium, .text-size-large { text-wrap: pretty; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* GoTable floating widget: hidden while it settles collapsed (html.lg-gt-quiet is set by the script) */
+html.lg-gt-quiet .reservation-widget-wrapper-floating { visibility: hidden !important; }
+.wf-design-mode .reservation-widget-wrapper-floating { display: none !important; }

@@ -687,44 +687,131 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Reservations (GoTable): every "Reserveer"-link opens the widget in the modal
-   * Links: href ending in /reserveren, or [data-gotable].
-   * Restaurant id: data-gotable-id on <html> or on the link (default 130125).
-   * Without JS the link simply goes to its href.
+   * GoTable reservations — the same floating widget as on the current
+   * landgoedgroenendaal.nl (restaurant 130125, layout floating, theme 320,
+   * bottom-right). Every link to /reserveren (or [data-gotable]) expands it.
+   * Loaded after the page is idle (or on first hover/click of a reserve link).
+   * <html data-gotable-id="…">           other restaurant id
+   * <html data-gotable-autoexpand="true"> let GoTable open it by itself on desktop
+   * Fallback when GoTable doesn't answer: inline widget in our own modal.
    * ------------------------------------------------------------------ */
   function gotable() {
     var sel = '[data-gotable], a[href$="/reserveren"], a[href*="/reserveren?"], a[href*="/reserveren#"]';
+    var id = html.getAttribute('data-gotable-id') || '130125';
+    var autoExpand = html.getAttribute('data-gotable-autoexpand') === 'true';
+    var src = 'https://gotable.app/restaurants/' + id + '/reservations/new.js?locale=nl&layout=floating&variant=themed/320&position=bottom-right';
+    var loaded = false, failed = false, userAt = 0, quietUntil = 0;
+
+    function widget() {
+      var w = document.querySelector('.reservation-widget-wrapper-floating');
+      return w && w.reservationWidget ? { el: w, api: w.reservationWidget } : null;
+    }
+    function isReady(w) { return w && w.api.embedHeight !== undefined; }
+    function unquiet() { html.classList.remove('lg-gt-quiet'); }
+
+    function load() {
+      if (loaded) return;
+      loaded = true;
+      if (!autoExpand) {
+        // GoTable opens itself on wide screens: keep it hidden and collapsed until someone asks for it
+        html.classList.add('lg-gt-quiet');
+        quietUntil = Date.now() + 8000;
+        if (window.MutationObserver) {
+          // switch off GoTable's own auto-expand on the floating.js tag that new.js injects
+          var mo = new MutationObserver(function (muts) {
+            muts.forEach(function (m) {
+              Array.prototype.forEach.call(m.addedNodes, function (n) {
+                if (n.tagName === 'SCRIPT' && /\/widget\/[^/]+\/floating\.js/.test(n.src || '')) { n.setAttribute('data-auto-expand', 'false'); mo.disconnect(); }
+              });
+            });
+          });
+          mo.observe(document.documentElement, { childList: true, subtree: true });
+        }
+        document.addEventListener('reservation-widget-expanded', function () {
+          if (Date.now() > quietUntil || Date.now() - userAt < 3000) return;
+          var w = widget(); if (w) w.api.collapse();
+        });
+        document.addEventListener('reservation-widget-collapsed', function () {
+          if (!userAt || Date.now() - userAt > 3000) { quietUntil = 0; unquiet(); }
+        });
+        setTimeout(unquiet, 8000);
+      }
+      var s = document.createElement('script');
+      s.id = 'gotable-widget';
+      s.src = src; // same embed as the current site
+      s.async = true;
+      s.onerror = function () { failed = true; unquiet(); };
+      document.body.appendChild(s);
+      (function settle(n) {
+        var w = widget();
+        if (isReady(w)) {
+          setTimeout(function () {
+            if (Date.now() - userAt < 3000) return;
+            if (w.el.classList.contains('reservation-widget-floating-expanded')) w.api.collapse(); else unquiet();
+          }, 400);
+          return;
+        }
+        if (n < 150) setTimeout(function () { settle(n + 1); }, 100);
+      })(0);
+    }
+
+    function open(link) {
+      userAt = Date.now();
+      load();
+      var tries = 0, retried = false;
+      (function wait() {
+        var w = widget();
+        if (isReady(w)) {
+          unquiet();
+          w.api.expand();
+          setTimeout(function () {
+            if (!retried && !w.el.classList.contains('reservation-widget-floating-expanded')) { retried = true; userAt = Date.now(); w.api.expand(); }
+          }, 1200);
+          return;
+        }
+        if (failed || ++tries > 80) { unquiet(); fallback(link); return; }
+        setTimeout(wait, 100);
+      })();
+    }
+
     var holder = null;
-    document.addEventListener('click', function (e) {
-      var a = e.target.closest && e.target.closest(sel);
-      if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      e.preventDefault();
-      var id = a.getAttribute('data-gotable-id') || html.getAttribute('data-gotable-id') || '130125';
-      var m = getModal();
-      m.open('reserve', function (body) {
-        if (holder && holder.getAttribute('data-id') === id) { body.appendChild(holder); return; }
+    function fallback() {
+      getModal().open('reserve', function (body) {
+        if (holder) { body.appendChild(holder); return; }
         holder = document.createElement('div');
         holder.className = 'lg-modal_widget';
-        holder.setAttribute('data-id', id);
         holder.innerHTML = '<p class="lg-modal_loading">Reserveringen laden…</p>';
         body.appendChild(holder);
         var s = document.createElement('script');
         s.src = 'https://gotable.app/widget/' + id + '/inline.js';
         s.async = true;
         s.onload = function () { var l = holder.querySelector('.lg-modal_loading'); if (l) l.remove(); };
-        s.onerror = function () { holder.innerHTML = '<p class="lg-modal_loading">Het reserveringssysteem laadt niet. <a href="https://gotable.app/widget/' + id + '/setup" target="_blank" rel="noopener">Open het in een nieuw venster</a> of bel 023 528 15 55.</p>'; };
+        s.onerror = function () { holder.innerHTML = '<p class="lg-modal_loading">Het reserveringssysteem laadt niet. Bel ons op 023 528 15 55.</p>'; };
         holder.appendChild(s);
       }, function (body) {
-        // keep the loaded widget for the next open
         if (holder && holder.parentNode === body) body.removeChild(holder);
       });
+    }
+
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest(sel);
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      open(a);
     });
+    ['pointerover', 'focusin'].forEach(function (t) {
+      document.addEventListener(t, function (e) { if (e.target.closest && e.target.closest(sel)) load(); }, { passive: true });
+    });
+    var idle = function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1500); })(load, { timeout: 4000 }); };
+    if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
   }
 
   /* ------------------------------------------------------------------ *
    * Video lightbox: links to a video file (.mp4/.webm) or [data-video-lightbox="url"]
    * open in the modal and play. Used for "Bekijk de sfeerimpressie" in the home hero.
    * ------------------------------------------------------------------ */
+  var VIDEO_URL = 'https://cdn.prod.website-files.com/6b0ffe7f7cb6b4967d2f7a36/6b1a9f63ffc4ade8a8f0c80d_lg-sfeerimpressie-1080.mp4';
+  var VIDEO_POSTER = 'https://cdn.prod.website-files.com/6b0ffe7f7cb6b4967d2f7a36/6b1a9f77879f84467ba55385_lg-sfeerimpressie-poster.webp';
   function videoLightbox() {
     var sel = '[data-video-lightbox], a[href$=".mp4"], a[href$=".webm"], a[href*=".mp4?"]';
     document.addEventListener('click', function (e) {
@@ -737,8 +824,10 @@
         var v = document.createElement('video');
         v.className = 'lg-modal_video';
         v.controls = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
-        var webm = src.replace(/\.mp4(\?.*)?$/, '.webm$1');
-        if (webm !== src && /website-files\.com/.test(src)) { var s1 = document.createElement('source'); s1.src = webm; s1.type = 'video/webm'; v.appendChild(s1); }
+        var poster = a.getAttribute('data-video-poster') || (src.indexOf(VIDEO_URL) === 0 ? VIDEO_POSTER : '');
+        if (poster) v.poster = poster;
+        var webm = a.getAttribute('data-video-webm');
+        if (webm) { var s1 = document.createElement('source'); s1.src = webm; s1.type = 'video/webm'; v.appendChild(s1); }
         var s2 = document.createElement('source'); s2.src = src; s2.type = /\.webm/.test(src) ? 'video/webm' : 'video/mp4'; v.appendChild(s2);
         body.appendChild(v);
         var p = v.play(); if (p && p.catch) p.catch(function () {});
