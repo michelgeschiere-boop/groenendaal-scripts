@@ -1308,6 +1308,32 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Sharper photos: Webflow's srcset 'sizes' assumes the image is shown at its own
+   * aspect ratio, so photos cropped with object-fit: cover (portrait frames, heroes)
+   * got a variant that is far too small. Here every image asks for the width it
+   * really needs: max(frame width, frame height x aspect ratio), plus parallax overscan.
+   * ------------------------------------------------------------------ */
+  function imageSizes() {
+    var imgs = $$('img[srcset]');
+    if (!imgs.length) return;
+    var fix = function (img) {
+      var r = img.getBoundingClientRect();
+      if (!r.width || !img.naturalWidth || !img.naturalHeight) return;
+      var need = r.width;
+      if (getComputedStyle(img).objectFit === 'cover') need = Math.max(r.width, r.height * img.naturalWidth / img.naturalHeight);
+      if (img.closest('[data-parallax]')) need *= 1.15;
+      var v = Math.ceil(need) + 'px';
+      if (img.getAttribute('sizes') !== v) img.setAttribute('sizes', v);
+    };
+    imgs.forEach(function (img) {
+      if (img.complete) fix(img);
+      img.addEventListener('load', function () { fix(img); });
+    });
+    var t;
+    window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(function () { imgs.forEach(fix); }, 300); });
+  }
+
+  /* ------------------------------------------------------------------ *
    * Refresh ScrollTrigger once fonts and late images have settled
    * ------------------------------------------------------------------ */
   function refreshAfterLoad() {
@@ -1338,6 +1364,7 @@
     safe('splitHeadings', splitHeadings);
     safe('reveal', reveal);
     safe('parallax', parallax);
+    safe('imageSizes', imageSizes);
     safe('refreshAfterLoad', refreshAfterLoad);
     html.classList.remove('lg-reveal');
   }
