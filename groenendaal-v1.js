@@ -710,7 +710,7 @@
       holder.innerHTML = '<p class="lg-modal_loading">Reserveringen laden…</p>';
       m.body.parentNode.appendChild(holder);
       var s = document.createElement('script');
-      s.src = 'https://gotable.app/widget/' + id + '/inline.js?locale=nl&theme=320';
+      s.src = 'https://gotable.app/widget/' + id + '/inline.js?locale=nl&theme=320&style=legacy_inline';
       s.async = true;
       s.onerror = function () { holder.innerHTML = '<p class="lg-modal_loading">Het reserveringssysteem laadt niet. Bel ons op <a href="tel:+31235281555">023 528 15 55</a>.</p>'; };
       holder.appendChild(s);
@@ -726,7 +726,15 @@
 
     function open() {
       var h = preload();
-      getModal().open('reserve', function () { h.style.display = ''; }, function () { h.style.display = 'none'; });
+      var m = getModal(), panel = m.body.parentNode;
+      // GoTable's legacy_inline form has its own title and a light background (#FCF7F4):
+      // tight padding and the same background make modal and form one calm card
+      m.open('reserve', function () {
+        h.style.display = ''; panel.style.padding = '0.5em 0.5em 0.75em'; panel.style.backgroundColor = '#FCF7F4';
+        panel.style.borderRadius = window.innerWidth > 767 ? '0.75em' : ''; panel.style.overflow = 'hidden auto';
+      }, function () {
+        h.style.display = 'none'; panel.style.padding = ''; panel.style.backgroundColor = ''; panel.style.borderRadius = ''; panel.style.overflow = '';
+      });
     }
 
     document.addEventListener('click', function (e) {
