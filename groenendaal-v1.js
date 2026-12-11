@@ -506,7 +506,8 @@
       }
       rooms.forEach(function (r) {
         var key = r.getAttribute('data-room');
-        var hasItem = !items.length || items.some(function (it) { return it.getAttribute('data-room-item') === key; });
+        // no panels (variant 'Volledig'): the plan is only to look at, nothing to click
+        var hasItem = items.length > 0 && items.some(function (it) { return it.getAttribute('data-room-item') === key; });
         if (!hasItem) { r.classList.add('is-static'); return; }
         if (r.tagName !== 'BUTTON' && r.tagName !== 'A') { r.setAttribute('role', 'button'); r.setAttribute('tabindex', '0'); }
         r.addEventListener('click', function (e) { e.preventDefault(); select(key, true); });
