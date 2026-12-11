@@ -654,6 +654,7 @@
     var panel = root.querySelector('.lg-modal_panel');
     var body = root.querySelector('.lg-modal_body');
     var lastFocus = null, onClose = null, isOpen = false;
+    var byKey = false;
     function close() {
       if (!isOpen) return;
       isOpen = false;
@@ -661,7 +662,7 @@
         root.hidden = true; root.className = 'lg-modal';
         if (onClose) onClose(body); onClose = null;
         startScroll();
-        if (lastFocus) lastFocus.focus({ preventScroll: true });
+        if (lastFocus) lastFocus.focus({ preventScroll: true, focusVisible: byKey }); byKey = false;
       };
       if (hasGsap() && !reduceMotion) {
         gsap.timeline({ onComplete: done })
@@ -683,7 +684,7 @@
       root.querySelector('.lg-modal_close').focus({ preventScroll: true });
     }
     $$('[data-modal-close]', root).forEach(function (el) { el.addEventListener('click', close); });
-    document.addEventListener('keydown', function (e) { if (isOpen && e.key === 'Escape') close(); });
+    document.addEventListener('keydown', function (e) { if (isOpen && e.key === 'Escape') { byKey = true; close(); } });
     modal = { open: open, close: close, body: body };
     return modal;
   }
@@ -699,7 +700,7 @@
   function gotable() {
     var sel = '[data-gotable], a[href$="/reserveren"], a[href*="/reserveren?"], a[href*="/reserveren#"]';
     var id = html.getAttribute('data-gotable-id') || '130125';
-    var holder = null;
+    var holder = null, readyAt = 0;
 
     function preload() {
       if (holder) return holder;
@@ -718,14 +719,57 @@
       var t0 = Date.now();
       (function ready() {
         var f = holder.querySelector('iframe');
-        if (f) { var l = holder.querySelector('.lg-modal_loading'); if (l) l.remove(); if (!f.title) f.title = 'Reserveer een tafel bij Landgoed Groenendaal'; return; }
+        if (f) { var l = holder.querySelector('.lg-modal_loading'); if (l) l.remove(); if (!f.title) f.title = 'Reserveer een tafel bij Landgoed Groenendaal'; }
+        var w = holder.querySelector('.reservation-widget-inline');
+        if (w && w.reservationWidget && w.reservationWidget.embedHeight !== undefined) { if (!readyAt) readyAt = Date.now(); return; }
         if (Date.now() - t0 < 30000) setTimeout(ready, 150);
       })();
       return holder;
     }
 
-    function open() {
+    // Pre-select a date (and optionally guests) from the link: /reserveren?datum=2026-12-24&personen=2
+    // or data-gotable-date="2026-12-24". Sent through GoTable's own API once its iframe is ready.
+    function linkParams(link) {
+      var date = '', guests = '';
+      try {
+        var u = new URL(link.getAttribute('href') || '', location.href);
+        date = u.searchParams.get('datum') || u.searchParams.get('date') || '';
+        guests = u.searchParams.get('personen') || u.searchParams.get('gasten') || '';
+      } catch (err) {}
+      date = link.getAttribute('data-gotable-date') || date;
+      guests = link.getAttribute('data-gotable-guests') || guests;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = '';
+      // a date in the past can't be booked (GoTable shows it wrongly): ignore it
+      var today = new Date(); today.setHours(0, 0, 0, 0);
+      if (date && new Date(date + 'T00:00:00') < today) date = '';
+      var hash = {};
+      if (date) hash.date = date;
+      if (guests && /^\d+$/.test(guests)) hash.party_size = guests;
+      return hash;
+    }
+    // GoTable's own page, for opening a reserve link in a new tab (cmd/ctrl/middle click)
+    function hostedUrl(link) {
+      var q = 'locale=nl&style=legacy_inline&theme=320', p = linkParams(link);
+      Object.keys(p).forEach(function (k) { q += '&' + k + '=' + encodeURIComponent(p[k]); });
+      return 'https://gotable.app/widget/' + id + '/setup?' + q;
+    }
+    function prefill(link) {
+      var hash = linkParams(link);
+      if (!hash.date && !hash.party_size) return;
+      var t0 = Date.now();
+      (function send() {
+        var w = holder && holder.querySelector('.reservation-widget-inline');
+        var api = w && w.reservationWidget;
+        if (api && api.embedHeight !== undefined && !readyAt) readyAt = Date.now();
+        // GoTable's in-frame API starts listening ~1 s after the form has loaded
+        if (api && readyAt && Date.now() - readyAt > 1300) { api.setHash(hash); return; }
+        if (Date.now() - t0 < 20000) setTimeout(send, 150);
+      })();
+    }
+
+    function open(link) {
       var h = preload();
+      if (link) prefill(link);
       var m = getModal(), panel = m.body.parentNode;
       // GoTable's legacy_inline form has its own title and a light background (#FCF7F4):
       // tight padding and the same background make modal and form one calm card
@@ -739,11 +783,18 @@
 
     document.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest(sel);
-      if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (!a) return;
       e.preventDefault();
+      if (e.metaKey || e.ctrlKey || e.shiftKey) { window.open(hostedUrl(a), '_blank', 'noopener'); return; }
       // reserving from the open menu: close the menu first
       if (html.classList.contains('lg-menu-open')) document.dispatchEvent(new CustomEvent('lg:menu-close'));
-      open();
+      open(a);
+    });
+    document.addEventListener('auxclick', function (e) {
+      var a = e.button === 1 && e.target.closest && e.target.closest(sel);
+      if (!a) return;
+      e.preventDefault();
+      window.open(hostedUrl(a), '_blank', 'noopener');
     });
     ['pointerover', 'focusin', 'touchstart'].forEach(function (t) {
       document.addEventListener(t, function (e) { if (e.target.closest && e.target.closest(sel)) preload(); }, { passive: true });
