@@ -1243,6 +1243,942 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Magnifier on the floor plan: Osmo Supply "Glass Lens Zoom", tuned to a plain, sharp
+   * magnifier (no distortion, colour split, shine or stretch; thin brown outline + soft shadow).
+   * [data-glass-lens] on the plan canvas; data-glass-lens-zoom / -size / -distortion / -src
+   * (-src = the 4086 px plan, loaded on first hover). Touch: press and hold.
+   * ------------------------------------------------------------------ */
+  function glassLens() {
+      if (!document.querySelector("[data-glass-lens]")) return;
+    const defaults = {
+      zoom: 2.5, // magnification at the centre of the lens
+      size: 14, // lens diameter in em
+      distortion: 0, // 0 is a flat zoom, 0.9 bends hard towards the rim
+    };
+
+    const aberration = 0; // no colour split: plain, sharp magnifier
+    const highlight = 0; // no glass shine
+    const rimWidth = 0.75; // px, thin brown outline (see uRing)
+    const innerShadow = 0;
+    const dropShadow = 0.22; // soft shadow so the lens stands off the plan
+    const followSpeed = 24; // how quickly the lens catches up with the cursor
+    const stretchStrength = 0; // no stretching: stays a clean circle
+    const holdDelay = 250; // ms a finger rests on an image before the lens shows
+    const fingerClearance = 2; // em between the finger and the bottom of the lens
+
+    const holdTolerance = 10;
+    const settleSpeed = 10;
+    const maxLayers = 4;
+    const maxTextures = 12;
+    const maxPixelRatio = 2;
+    const enterSpring = { stiffness: 300, damping: 35 };
+    const leaveSpring = { stiffness: 420, damping: 41 };
+    const stretchSpring = { stiffness: 200, damping: 15 };
+    const lightDirection = [-0.7071, -0.7071];
+
+    const vertexSource = `
+      attribute vec2 aPosition;
+      uniform vec4 uQuad;
+      uniform vec2 uViewport;
+
+      void main() {
+        vec2 pixel = uQuad.xy + aPosition * uQuad.zw;
+        vec2 clip = pixel / uViewport * 2.0 - 1.0;
+        gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+      }
+    `;
+
+    const fragmentSource = `
+      #ifdef GL_FRAGMENT_PRECISION_HIGH
+      precision highp float;
+      #else
+      precision mediump float;
+      #endif
+
+      uniform sampler2D uTextures[4];
+      uniform vec4 uImageRects[4];
+      uniform vec4 uDrawRects[4];
+      uniform float uCorners[4];
+      uniform vec3 uBackdrops[4];
+      uniform float uLayerCount;
+      uniform vec2 uCenter;
+      uniform vec2 uSource;
+      uniform float uRadius;
+      uniform float uScale;
+      uniform vec2 uStretchDirection;
+      uniform float uStretch;
+      uniform float uZoom;
+      uniform float uDistortion;
+      uniform float uAberration;
+      uniform float uHighlight;
+      uniform float uRim;
+      uniform vec3 uRing;
+      uniform float uInnerShadow;
+      uniform float uDropShadow;
+      uniform vec2 uLight;
+      uniform vec3 uBackground;
+      uniform float uPixelRatio;
+      uniform float uCanvasHeight;
+
+      vec2 toLens(vec2 local, vec2 perpendicular, float radius) {
+        return vec2(
+          dot(local, uStretchDirection) / (1.0 + uStretch),
+          dot(local, perpendicular) / (1.0 - uStretch * 0.4)
+        ) / radius;
+      }
+
+      float insideRoundedRect(vec2 point, vec4 rect, float corner) {
+        vec2 halfSize = rect.zw * 0.5;
+        vec2 local = abs(point - rect.xy - halfSize) - halfSize + corner;
+        float distance = length(max(local, 0.0)) + min(max(local.x, local.y), 0.0) - corner;
+        return 1.0 - smoothstep(-0.5, 0.5, distance);
+      }
+
+      vec4 addLayer(vec4 result, sampler2D image, vec4 imageRect, vec4 drawRect, float corner, vec3 backdrop, vec2 point) {
+        vec2 uv = clamp((point - drawRect.xy) / drawRect.zw, 0.0, 1.0);
+        vec4 texel = texture2D(image, uv);
+        vec3 color = mix(backdrop, texel.rgb, texel.a);
+        float inside = insideRoundedRect(point, imageRect, corner);
+        return vec4(mix(result.rgb, color, inside), max(result.a, inside));
+      }
+
+      vec4 sampleImages(vec2 point) {
+        vec4 result = vec4(0.0);
+        if (uLayerCount > 3.5) result = addLayer(result, uTextures[3], uImageRects[3], uDrawRects[3], uCorners[3], uBackdrops[3], point);
+        if (uLayerCount > 2.5) result = addLayer(result, uTextures[2], uImageRects[2], uDrawRects[2], uCorners[2], uBackdrops[2], point);
+        if (uLayerCount > 1.5) result = addLayer(result, uTextures[1], uImageRects[1], uDrawRects[1], uCorners[1], uBackdrops[1], point);
+        result = addLayer(result, uTextures[0], uImageRects[0], uDrawRects[0], uCorners[0], uBackdrops[0], point);
+        return result;
+      }
+
+      void main() {
+        vec2 pixel = vec2(gl_FragCoord.x, uCanvasHeight - gl_FragCoord.y) / uPixelRatio;
+        vec2 local = pixel - uCenter;
+        vec2 perpendicular = vec2(-uStretchDirection.y, uStretchDirection.x);
+        float radius = max(uRadius * uScale, 0.001);
+
+        vec2 lens = toLens(local, perpendicular, radius);
+        float dist = length(lens);
+        float mask = 1.0 - smoothstep(1.0 - 1.5 / radius, 1.0, dist);
+
+        float shadowDist = length(toLens(local - vec2(0.0, radius * 0.1), perpendicular, radius));
+        float shadowAlpha = uDropShadow * clamp(uScale, 0.0, 1.0) * (1.0 - smoothstep(0.8, 1.35, shadowDist));
+
+        if (mask <= 0.0) {
+          gl_FragColor = vec4(0.0, 0.0, 0.0, shadowAlpha);
+          return;
+        }
+
+        vec2 circle = uStretchDirection * lens.x + perpendicular * lens.y;
+        float bend = (1.0 - uDistortion * (1.0 - dist * dist)) / (1.0 - uDistortion);
+        vec2 offset = circle * radius * bend / uZoom;
+
+        float edge = smoothstep(0.5, 1.0, dist);
+        vec4 red = sampleImages(uSource + offset * (1.0 + uAberration * edge));
+        vec4 green = sampleImages(uSource + offset);
+        vec4 blue = sampleImages(uSource + offset * (1.0 - uAberration * edge));
+
+        vec3 premultiplied = vec3(red.r, green.g, blue.b) + uBackground * (1.0 - vec3(red.a, green.a, blue.a));
+        float alpha = 1.0;
+
+        vec2 normal = dist > 0.0001 ? circle / dist : vec2(0.0);
+        float facing = dot(normal, uLight);
+
+        float innerShade = uInnerShadow * smoothstep(0.8, 1.0, dist) * (0.55 - 0.45 * facing);
+        premultiplied *= 1.0 - innerShade;
+
+        float edgeDistance = max((1.0 - dist) * radius - 0.75, 0.0);
+        float lit = pow(max(facing, 0.0), 2.0);
+        float line = exp(-edgeDistance / max(uRim, 0.1));
+        float glow = exp(-edgeDistance / (uRim * 5.0));
+        float highlight = uHighlight * min(line * (0.15 + 0.85 * lit) + glow * lit * 0.2, 1.0);
+        premultiplied = premultiplied * (1.0 - highlight) + vec3(highlight);
+        premultiplied = mix(premultiplied, uRing, line * 0.9);
+
+        premultiplied *= mask;
+        alpha *= mask;
+
+        gl_FragColor = vec4(premultiplied, alpha + shadowAlpha * (1.0 - alpha));
+      }
+    `;
+
+    const pointer = { x: 0, y: 0, inside: false, isTouch: false };
+    const touch = { id: null, timer: null, startX: 0, startY: 0, target: null, element: null, callout: "", holding: false };
+    const lens = { x: 0, y: 0, previousX: 0, previousY: 0 };
+    const view = { zoom: defaults.zoom, size: defaults.size, distortion: defaults.distortion };
+    const scale = { value: 0, velocity: 0, target: 0 };
+    const stretch = { value: 0, velocity: 0, directionX: 1, directionY: 0 };
+    const textures = new Map();
+    const shapes = new Map();
+    const visibleTargets = new Set();
+
+    let renderer = null;
+    let rendererFailed = false;
+    let fallbackLens = null;
+    let colorProbe = null;
+    let active = null;
+    let frame = null;
+    let probeFrame = null;
+    let frameCount = 0;
+    let lastTime = 0;
+
+    function clamp(value, min, max) {
+      return Math.min(Math.max(value, min), max);
+    }
+
+    function readSettings(target) {
+      const settings = {};
+      Object.keys(defaults).forEach((key) => {
+        const value = parseFloat(target.getAttribute("data-glass-lens-" + key));
+        settings[key] = Number.isFinite(value) ? value : defaults[key];
+      });
+      settings.zoom = clamp(settings.zoom, 1, 10);
+      settings.size = clamp(settings.size, 1, 100);
+      settings.distortion = clamp(settings.distortion, 0, 0.9);
+      return settings;
+    }
+
+    function getImage(target) {
+      return target.tagName === "IMG" ? target : target.querySelector("img");
+    }
+
+    function setupProgram(gl) {
+      function compile(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        return gl.getShaderParameter(shader, gl.COMPILE_STATUS) ? shader : null;
+      }
+
+      const vertexShader = compile(gl.VERTEX_SHADER, vertexSource);
+      const fragmentShader = compile(gl.FRAGMENT_SHADER, fragmentSource);
+      if (!vertexShader || !fragmentShader) return null;
+
+      const program = gl.createProgram();
+      gl.attachShader(program, vertexShader);
+      gl.attachShader(program, fragmentShader);
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+      gl.useProgram(program);
+
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+      const positionLocation = gl.getAttribLocation(program, "aPosition");
+      gl.enableVertexAttribArray(positionLocation);
+      gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
+
+      const uniforms = {};
+      const uniformCount = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+      for (let index = 0; index < uniformCount; index++) {
+        const name = gl.getActiveUniform(program, index).name;
+        uniforms[name.replace("[0]", "")] = gl.getUniformLocation(program, name);
+      }
+
+      return {
+        uniforms,
+        isWebGL2: typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext,
+        maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      };
+    }
+
+    function createRenderer() {
+      const memberCanvas = document.querySelector("canvas[data-glass-lens-canvas]");
+      const canvas = memberCanvas || document.createElement("canvas");
+      const options = { alpha: true, premultipliedAlpha: true, antialias: false };
+      const gl = canvas.getContext("webgl2", options) || canvas.getContext("webgl", options);
+      if (!gl) return null;
+
+      const setup = setupProgram(gl);
+      if (!setup) return null;
+
+      if (!memberCanvas) {
+        canvas.setAttribute("data-glass-lens-canvas", "");
+        canvas.setAttribute("aria-hidden", "true");
+        Object.assign(canvas.style, {
+          position: "fixed",
+          inset: "0",
+          width: "100%",
+          height: "100%",
+          pointerEvents: "none",
+          zIndex: "2147483000",
+        });
+        document.documentElement.appendChild(canvas);
+      }
+
+      const created = { canvas, gl, lost: false, ...setup };
+
+      canvas.addEventListener("webglcontextlost", (event) => {
+        event.preventDefault();
+        created.lost = true;
+        textures.clear();
+        if (active) active.fallback = true;
+      });
+
+      canvas.addEventListener("webglcontextrestored", () => {
+        const restored = setupProgram(gl);
+        if (restored) Object.assign(created, restored, { lost: false });
+      });
+
+      return created;
+    }
+
+    function getFallbackLens() {
+      if (fallbackLens) return fallbackLens;
+
+      fallbackLens = document.createElement("div");
+      fallbackLens.setAttribute("data-glass-lens-fallback", "");
+      fallbackLens.setAttribute("aria-hidden", "true");
+      Object.assign(fallbackLens.style, {
+        position: "fixed",
+        top: "0",
+        left: "0",
+        display: "none",
+        borderRadius: "50%",
+        backgroundRepeat: "no-repeat",
+        boxShadow: "inset 0 0 0 1px rgba(71, 47, 25, 0.9), 0 0.5em 1.5em rgba(0, 0, 0, 0.2)",
+        pointerEvents: "none",
+        zIndex: "2147483000",
+      });
+      document.documentElement.appendChild(fallbackLens);
+
+      return fallbackLens;
+    }
+
+    function hideFallbackLens() {
+      if (fallbackLens) fallbackLens.style.display = "none";
+    }
+
+    function resizeCanvas() {
+      if (!renderer) return;
+      const { canvas } = renderer;
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, maxPixelRatio);
+      const width = Math.round(canvas.clientWidth * pixelRatio);
+      const height = Math.round(canvas.clientHeight * pixelRatio);
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+    }
+
+    async function prepareSource(source) {
+      const longestSide = Math.max(source.naturalWidth, source.naturalHeight);
+      const ratio = Math.min(1, renderer.maxTextureSize / longestSide);
+      const width = Math.max(1, Math.floor(source.naturalWidth * ratio));
+      const height = Math.max(1, Math.floor(source.naturalHeight * ratio));
+
+      if (typeof createImageBitmap === "function") {
+        try {
+          const bitmap = await createImageBitmap(source, { resizeWidth: width, resizeHeight: height, resizeQuality: "high", premultiplyAlpha: "none" });
+          if (bitmap.width <= renderer.maxTextureSize && bitmap.height <= renderer.maxTextureSize) return bitmap;
+          bitmap.close();
+        } catch (error) {}
+      }
+
+      if (ratio === 1) return source;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d").drawImage(source, 0, 0, width, height);
+      return canvas;
+    }
+
+    function uploadTexture(entry, pixels) {
+      const { gl, isWebGL2 } = renderer;
+      const isPowerOfTwo = (value) => (value & (value - 1)) === 0;
+      const canMipmap = isWebGL2 || (isPowerOfTwo(pixels.width) && isPowerOfTwo(pixels.height));
+
+      entry.texture = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, entry.texture);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, canMipmap ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      if (canMipmap) gl.generateMipmap(gl.TEXTURE_2D);
+
+      if (typeof ImageBitmap !== "undefined" && pixels instanceof ImageBitmap) pixels.close();
+    }
+
+    function evictTextures() {
+      let readyCount = [...textures.values()].filter((entry) => entry.ready).length;
+
+      for (const [url, entry] of textures) {
+        if (readyCount <= maxTextures) break;
+        if (!entry.ready || entry.usedAt >= frameCount - 1) continue;
+        renderer.gl.deleteTexture(entry.texture);
+        textures.delete(url);
+        readyCount--;
+      }
+    }
+
+    function loadTexture(url) {
+      const existing = textures.get(url);
+      if (existing) {
+        textures.delete(url);
+        textures.set(url, existing);
+        existing.usedAt = frameCount;
+        return existing;
+      }
+
+      const entry = { texture: null, ready: false, failed: false, usedAt: frameCount };
+      textures.set(url, entry);
+
+      const source = new Image();
+      source.crossOrigin = "anonymous";
+      source.src = url;
+      source
+        .decode()
+        .then(() => prepareSource(source))
+        .then((pixels) => {
+          if (!renderer || renderer.lost || textures.get(url) !== entry) return;
+          uploadTexture(entry, pixels);
+          entry.ready = true;
+          evictTextures();
+          if (active) startLoop();
+        })
+        .catch(() => {
+          entry.failed = true;
+        });
+
+      return entry;
+    }
+
+    function getTexture(target, image) {
+      if (!image.complete || !image.naturalWidth) return null;
+
+      const highResSource = target.getAttribute("data-glass-lens-src");
+      const highRes = highResSource ? loadTexture(highResSource) : null;
+      if (highRes && highRes.ready) return highRes;
+
+      return loadTexture(image.currentSrc || image.src);
+    }
+
+    function resolvePosition(value, free) {
+      const terms = value.replace(/calc\(|\)/g, "").match(/[+-]?\s*[\d.]+(%|px)/g) || ["50%"];
+      return terms.reduce((total, term) => {
+        const number = parseFloat(term.replace(/\s/g, ""));
+        return total + (term.endsWith("%") ? (number / 100) * free : number);
+      }, 0);
+    }
+
+    function getShape(target, image) {
+      if (shapes.has(target)) return shapes.get(target);
+
+      const style = getComputedStyle(image);
+      const [positionX, positionY = "50%"] = style.objectPosition.split(/\s+(?![^(]*\))/);
+      const ancestors = [];
+      const clips = [];
+
+      for (let element = image.parentElement; element && element !== document.body; element = element.parentElement) {
+        const elementStyle = getComputedStyle(element);
+        ancestors.push(element);
+        if (elementStyle.overflowX !== "visible" || elementStyle.overflowY !== "visible") clips.push(element);
+        if (elementStyle.position === "fixed") break;
+      }
+
+      const shape = { image, clips, fit: style.objectFit, positionX, positionY, corner: 0 };
+      const visible = getVisibleRect(shape);
+      shape.backdrop = findBackground(image, null);
+
+      shape.corner = [image, ...ancestors].reduce((corner, element) => {
+        const rect = element.getBoundingClientRect();
+        const matchesVisible = Math.abs(rect.width - visible.width) < 2 && Math.abs(rect.height - visible.height) < 2;
+        return matchesVisible ? Math.max(corner, parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0) : corner;
+      }, 0);
+
+      shapes.set(target, shape);
+      return shape;
+    }
+
+    function getVisibleRect(shape) {
+      const imageRect = shape.image.getBoundingClientRect();
+      let { left, top, right, bottom } = imageRect;
+
+      shape.clips.forEach((element) => {
+        const clip = element.getBoundingClientRect();
+        left = Math.max(left, clip.left);
+        top = Math.max(top, clip.top);
+        right = Math.min(right, clip.right);
+        bottom = Math.min(bottom, clip.bottom);
+      });
+
+      return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top), imageRect };
+    }
+
+    function getDrawRect(shape, imageRect) {
+      const { image, fit } = shape;
+      const naturalWidth = image.naturalWidth || imageRect.width;
+      const naturalHeight = image.naturalHeight || imageRect.height;
+
+      let width = imageRect.width;
+      let height = imageRect.height;
+
+      if (fit === "cover" || fit === "contain" || fit === "scale-down" || fit === "none") {
+        const coverScale = Math.max(imageRect.width / naturalWidth, imageRect.height / naturalHeight);
+        const containScale = Math.min(imageRect.width / naturalWidth, imageRect.height / naturalHeight);
+        const scaleBy = { cover: coverScale, contain: containScale, none: 1, "scale-down": Math.min(1, containScale) }[fit];
+        width = naturalWidth * scaleBy;
+        height = naturalHeight * scaleBy;
+      }
+
+      return {
+        x: imageRect.left + resolvePosition(shape.positionX, imageRect.width - width),
+        y: imageRect.top + resolvePosition(shape.positionY, imageRect.height - height),
+        width,
+        height,
+      };
+    }
+
+    function parseColor(value) {
+      if (!colorProbe) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        colorProbe = canvas.getContext("2d", { willReadFrequently: true });
+      }
+
+      colorProbe.clearRect(0, 0, 1, 1);
+      colorProbe.fillStyle = "rgba(0, 0, 0, 0)";
+      colorProbe.fillStyle = value;
+      colorProbe.fillRect(0, 0, 1, 1);
+      const [red, green, blue, alpha] = colorProbe.getImageData(0, 0, 1, 1).data;
+      return [red / 255, green / 255, blue / 255, alpha / 255];
+    }
+
+    function findBackground(start, visible) {
+      const colors = [];
+
+      for (let element = start; element; element = element.parentElement) {
+        const rect = element.getBoundingClientRect();
+        const wrapsImage = visible && Math.abs(rect.width - visible.width) < 2 && Math.abs(rect.height - visible.height) < 2;
+        if (wrapsImage) continue;
+
+        const color = parseColor(getComputedStyle(element).backgroundColor);
+        if (color[3] === 0) continue;
+        colors.push(color);
+        if (color[3] > 0.99) break;
+      }
+
+      return colors.reduceRight((below, color) => below.map((channel, index) => channel * (1 - color[3]) + color[index] * color[3]), [1, 1, 1]);
+    }
+
+    function findTargetAt(x, y) {
+      if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return null;
+
+      const stack = document.elementsFromPoint(x, y);
+      const index = stack.findIndex((element) => element.closest("[data-glass-lens]"));
+      if (index === -1) return null;
+
+      const isCovered = stack.slice(0, index).some((element) => getComputedStyle(element).position === "fixed");
+      return isCovered ? null : stack[index].closest("[data-glass-lens]");
+    }
+
+    function activate(target) {
+      const image = getImage(target);
+      if (!image) return;
+
+      if (active && active.target === target) {
+        scale.target = 1;
+        startLoop();
+        return;
+      }
+
+      const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      if (!prefersReducedMotion && !renderer && !rendererFailed) {
+        renderer = createRenderer();
+        rendererFailed = !renderer;
+      }
+
+      const isHandOff = active && !active.fallback && scale.value > 0.02;
+      if (!isHandOff) shapes.clear();
+
+      const settings = readSettings(target);
+      const visible = getVisibleRect(getShape(target, image));
+
+      active = {
+        target,
+        image,
+        settings,
+        fallback: prefersReducedMotion || !renderer || renderer.lost,
+        fontSize: parseFloat(getComputedStyle(image).fontSize) || 16,
+        background: findBackground(target.parentElement, visible),
+        isTouch: pointer.isTouch,
+      };
+
+      if (!isHandOff) {
+        Object.assign(view, settings);
+        lens.x = lens.previousX = pointer.x;
+        lens.y = lens.previousY = pointer.y;
+        scale.value = 0;
+        scale.velocity = 0;
+        stretch.value = 0;
+        stretch.velocity = 0;
+      }
+
+      scale.target = 1;
+      startLoop();
+    }
+
+    function deactivate() {
+      if (!active) return;
+      scale.target = 0;
+    }
+
+    function startLoop() {
+      if (frame) return;
+      resizeCanvas();
+      lastTime = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+
+    function clearCanvas() {
+      if (!renderer || renderer.lost) return;
+      const { gl } = renderer;
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+
+    function stopLoop() {
+      cancelAnimationFrame(frame);
+      frame = null;
+      active = null;
+      clearCanvas();
+      hideFallbackLens();
+    }
+
+    function scheduleProbe() {
+      if (frame || probeFrame || !visibleTargets.size) return;
+
+      probeFrame = requestAnimationFrame(() => {
+        probeFrame = null;
+        if (!pointer.inside || pointer.isTouch) return;
+        const target = findTargetAt(pointer.x, pointer.y);
+        if (target) activate(target);
+      });
+    }
+
+    function stepSpring(state, key, target, spring, deltaTime) {
+      const force = (target - state[key]) * spring.stiffness - state.velocity * spring.damping;
+      state.velocity += force * deltaTime;
+      state[key] += state.velocity * deltaTime;
+    }
+
+    function tick(now) {
+      frame = requestAnimationFrame(tick);
+      frameCount++;
+      const deltaTime = Math.min((now - lastTime) / 1000, 1 / 30);
+      lastTime = now;
+
+      if (!active) return stopLoop();
+
+      const hovered = pointer.inside ? findTargetAt(pointer.x, pointer.y) : null;
+      if (hovered && hovered !== active.target) activate(hovered);
+      scale.target = hovered && hovered === active.target ? 1 : 0;
+
+      const settleAmount = 1 - Math.exp(-settleSpeed * deltaTime);
+      Object.keys(view).forEach((key) => {
+        view[key] += (active.settings[key] - view[key]) * settleAmount;
+      });
+
+      const shape = getShape(active.target, active.image);
+      const visible = getVisibleRect(shape);
+      const texture = active.fallback ? null : getTexture(active.target, active.image);
+      if (texture && texture.failed) active.fallback = true;
+
+      if (active.fallback) {
+        clearCanvas();
+        if (scale.target === 0) return stopLoop();
+        lens.x = pointer.x;
+        lens.y = pointer.y;
+        Object.assign(view, active.settings);
+        return drawFallback(shape, visible);
+      }
+
+      hideFallbackLens();
+
+      const hasArea = visible.width > 0 && visible.height > 0;
+      const followAmount = 1 - Math.exp(-followSpeed * deltaTime);
+      const followX = scale.target === 1 || !hasArea ? pointer.x : clamp(pointer.x, visible.left, visible.right);
+      const followY = scale.target === 1 || !hasArea ? pointer.y : clamp(pointer.y, visible.top, visible.bottom);
+      if (scale.target === 1 || hasArea) {
+        lens.x += (followX - lens.x) * followAmount;
+        lens.y += (followY - lens.y) * followAmount;
+      }
+
+      const velocityX = (lens.x - lens.previousX) / Math.max(deltaTime, 0.001);
+      const velocityY = (lens.y - lens.previousY) / Math.max(deltaTime, 0.001);
+      lens.previousX = lens.x;
+      lens.previousY = lens.y;
+
+      const speed = Math.hypot(velocityX, velocityY);
+      if (speed > 40) {
+        stretch.directionX = velocityX / speed;
+        stretch.directionY = velocityY / speed;
+      }
+      const stretchTarget = Math.min(speed / 2500, 1) * stretchStrength;
+      stepSpring(stretch, "value", stretchTarget, stretchSpring, deltaTime);
+
+      if ((texture && texture.ready) || scale.value > 0.02) {
+        stepSpring(scale, "value", scale.target, scale.target === 1 ? enterSpring : leaveSpring, deltaTime);
+      }
+
+      if (scale.target === 0 && scale.value < 0.005) return stopLoop();
+
+      resizeCanvas();
+      draw();
+    }
+
+    function getLensGeometry() {
+      const radius = (view.size * active.fontSize) / 2;
+      if (!active.isTouch) return { radius, centerX: lens.x, centerY: lens.y };
+
+      const lift = radius + fingerClearance * active.fontSize;
+      return {
+        radius,
+        centerX: clamp(lens.x, radius, window.innerWidth - radius),
+        centerY: clamp(lens.y - lift, radius, window.innerHeight - radius),
+      };
+    }
+
+    function collectLayers(reach) {
+      const layers = [];
+
+      for (const target of new Set([active.target, ...visibleTargets])) {
+        if (layers.length === maxLayers) break;
+
+        const image = getImage(target);
+        if (!image) continue;
+
+        const shape = getShape(target, image);
+        const visible = getVisibleRect(shape);
+        const isUnderLens = visible.width > 0 && visible.right > lens.x - reach && visible.left < lens.x + reach && visible.bottom > lens.y - reach && visible.top < lens.y + reach;
+        if (!isUnderLens) continue;
+
+        const texture = getTexture(target, image);
+        if (texture && texture.ready) layers.push({ texture, visible, drawRect: getDrawRect(shape, visible.imageRect), corner: shape.corner, backdrop: shape.backdrop });
+      }
+
+      return layers;
+    }
+
+    function drawFallback(shape, visible) {
+      const source = active.image.currentSrc || active.image.src;
+      if (!source) return hideFallbackLens();
+
+      const { radius, centerX, centerY } = getLensGeometry();
+      const drawRect = getDrawRect(shape, visible.imageRect);
+      const zoom = view.zoom;
+      const highResSource = active.target.getAttribute("data-glass-lens-src");
+      const sources = [highResSource, source].filter(Boolean).map((url) => `url("${url.replace(/"/g, '\\"')}")`);
+
+      const clipTop = Math.max(0, radius + (visible.top - lens.y) * zoom);
+      const clipLeft = Math.max(0, radius + (visible.left - lens.x) * zoom);
+      const clipBottom = Math.max(0, radius - (visible.bottom - lens.y) * zoom);
+      const clipRight = Math.max(0, radius - (visible.right - lens.x) * zoom);
+
+      Object.assign(getFallbackLens().style, {
+        display: "block",
+        width: radius * 2 + "px",
+        height: radius * 2 + "px",
+        transform: `translate(${centerX - radius}px, ${centerY - radius}px)`,
+        backgroundImage: sources.join(", "),
+        backgroundSize: `${drawRect.width * zoom}px ${drawRect.height * zoom}px`,
+        backgroundPosition: `${radius - (lens.x - drawRect.x) * zoom}px ${radius - (lens.y - drawRect.y) * zoom}px`,
+        clipPath: `inset(${clipTop}px ${clipRight}px ${clipBottom}px ${clipLeft}px)`,
+      });
+    }
+
+    function draw() {
+      const { gl, uniforms, canvas } = renderer;
+      if (renderer.lost) return;
+
+      const { radius, centerX, centerY } = getLensGeometry();
+      const lensScale = Math.max(scale.value, 0);
+      const stretchAmount = clamp(stretch.value, -0.5, 0.6);
+      const quadReach = radius * lensScale * (1 + Math.abs(stretchAmount)) * 1.4 + 4;
+      const sampleReach = (radius * lensScale * (1 + Math.abs(stretchAmount)) * (1 + aberration)) / (view.zoom * (1 - view.distortion)) + 2;
+      const layers = collectLayers(sampleReach);
+
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (!layers.length || !canvas.clientWidth) return;
+
+      const slots = [0, 1, 2, 3].map((index) => layers[index] || layers[0]);
+      slots.forEach((layer, index) => {
+        gl.activeTexture(gl.TEXTURE0 + index);
+        gl.bindTexture(gl.TEXTURE_2D, layer.texture.texture);
+      });
+
+      gl.uniform1iv(uniforms.uTextures, [0, 1, 2, 3]);
+      gl.uniform4fv(uniforms.uImageRects, slots.flatMap((layer) => [layer.visible.left, layer.visible.top, layer.visible.width, layer.visible.height]));
+      gl.uniform4fv(uniforms.uDrawRects, slots.flatMap((layer) => [layer.drawRect.x, layer.drawRect.y, layer.drawRect.width, layer.drawRect.height]));
+      gl.uniform1fv(uniforms.uCorners, slots.map((layer) => layer.corner));
+      gl.uniform3fv(uniforms.uBackdrops, slots.flatMap((layer) => layer.backdrop));
+
+      gl.uniform1f(uniforms.uLayerCount, layers.length);
+      gl.uniform4f(uniforms.uQuad, centerX - quadReach, centerY - quadReach, quadReach * 2, quadReach * 2);
+      gl.uniform2f(uniforms.uViewport, canvas.clientWidth, canvas.clientHeight);
+      gl.uniform2f(uniforms.uCenter, centerX, centerY);
+      gl.uniform2f(uniforms.uSource, lens.x, lens.y);
+      gl.uniform1f(uniforms.uRadius, radius);
+      gl.uniform1f(uniforms.uScale, lensScale);
+      gl.uniform2f(uniforms.uStretchDirection, stretch.directionX, stretch.directionY);
+      gl.uniform1f(uniforms.uStretch, stretchAmount);
+      gl.uniform1f(uniforms.uZoom, view.zoom);
+      gl.uniform1f(uniforms.uDistortion, view.distortion);
+      gl.uniform1f(uniforms.uAberration, aberration);
+      gl.uniform1f(uniforms.uHighlight, highlight);
+      gl.uniform1f(uniforms.uRim, rimWidth);
+      gl.uniform3f(uniforms.uRing, 0.278, 0.184, 0.098); // dark brown #472F19
+      gl.uniform1f(uniforms.uInnerShadow, innerShadow);
+      gl.uniform1f(uniforms.uDropShadow, dropShadow);
+      gl.uniform2f(uniforms.uLight, lightDirection[0], lightDirection[1]);
+      gl.uniform3f(uniforms.uBackground, active.background[0], active.background[1], active.background[2]);
+      gl.uniform1f(uniforms.uPixelRatio, gl.drawingBufferWidth / canvas.clientWidth);
+      gl.uniform1f(uniforms.uCanvasHeight, gl.drawingBufferHeight);
+
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    const intersection = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) visibleTargets.add(entry.target);
+        else visibleTargets.delete(entry.target);
+      });
+    });
+
+    function watchTargets(node) {
+      if (node.nodeType !== 1) return;
+      if (node.matches("[data-glass-lens]")) intersection.observe(node);
+      node.querySelectorAll("[data-glass-lens]").forEach((target) => intersection.observe(target));
+    }
+
+    function unwatchTargets(node) {
+      if (node.nodeType !== 1) return;
+      [node, ...node.querySelectorAll("[data-glass-lens]")].forEach((target) => {
+        intersection.unobserve(target);
+        visibleTargets.delete(target);
+      });
+    }
+
+    watchTargets(document.documentElement);
+
+    new MutationObserver((records) => {
+      records.forEach((record) => {
+        if (record.type === "attributes") {
+          if (record.target.hasAttribute("data-glass-lens")) watchTargets(record.target);
+          else unwatchTargets(record.target);
+          return;
+        }
+        record.removedNodes.forEach(unwatchTargets);
+        record.addedNodes.forEach(watchTargets);
+      });
+    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-glass-lens"] });
+
+    function preventScrollWhileHolding(event) {
+      if (touch.holding) event.preventDefault();
+    }
+
+    function swallowNextClick() {
+      const swallow = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      document.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => document.removeEventListener("click", swallow, { capture: true }), 500);
+    }
+
+    function resetTouch() {
+      clearTimeout(touch.timer);
+      if (touch.element) {
+        touch.element.removeEventListener("touchmove", preventScrollWhileHolding);
+        touch.element.style.webkitTouchCallout = touch.callout;
+      }
+      touch.id = null;
+      touch.timer = null;
+      touch.target = null;
+      touch.element = null;
+      touch.holding = false;
+    }
+
+    document.addEventListener("pointermove", (event) => {
+      if (event.pointerType === "touch") {
+        if (event.pointerId !== touch.id) return;
+
+        if (touch.holding) {
+          pointer.x = event.clientX;
+          pointer.y = event.clientY;
+        } else if (Math.hypot(event.clientX - touch.startX, event.clientY - touch.startY) > holdTolerance) {
+          resetTouch();
+        }
+        return;
+      }
+
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      pointer.inside = true;
+      pointer.isTouch = false;
+      scheduleProbe();
+    }, { passive: true });
+
+    document.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch" || touch.id !== null) return;
+      const target = findTargetAt(event.clientX, event.clientY);
+      if (!target) return;
+
+      touch.id = event.pointerId;
+      touch.startX = event.clientX;
+      touch.startY = event.clientY;
+      touch.target = target;
+      touch.element = event.target;
+      touch.callout = event.target.style.webkitTouchCallout || "";
+      event.target.style.webkitTouchCallout = "none";
+      event.target.addEventListener("touchmove", preventScrollWhileHolding, { passive: false });
+
+      touch.timer = setTimeout(() => {
+        touch.holding = true;
+        pointer.x = touch.startX;
+        pointer.y = touch.startY;
+        pointer.inside = true;
+        pointer.isTouch = true;
+        activate(touch.target);
+      }, holdDelay);
+    });
+
+    ["pointerup", "pointercancel"].forEach((type) => {
+      document.addEventListener(type, (event) => {
+        if (event.pointerId !== touch.id) return;
+        if (touch.holding) {
+          pointer.inside = false;
+          deactivate();
+          if (type === "pointerup") swallowNextClick();
+        }
+        resetTouch();
+      });
+    });
+
+    document.addEventListener("contextmenu", (event) => {
+      if (touch.id !== null) event.preventDefault();
+    });
+
+    document.addEventListener("pointerout", (event) => {
+      if (event.pointerType === "touch") return;
+      if (event.relatedTarget && event.relatedTarget.tagName !== "IFRAME") return;
+      pointer.inside = false;
+      deactivate();
+    });
+
+    window.addEventListener("scroll", scheduleProbe, { passive: true, capture: true });
+    window.addEventListener("resize", resizeCanvas);
+  }
+
+  /* ------------------------------------------------------------------ *
    * Sharper photos: Webflow's srcset 'sizes' assumes the image is shown at its own
    * aspect ratio, so photos cropped with object-fit: cover (portrait frames, heroes)
    * got a variant that is far too small. Here every image asks for the width it
@@ -1300,6 +2236,7 @@
     safe('reveal', reveal);
     safe('parallax', parallax);
     safe('imageSizes', imageSizes);
+    safe('glassLens', glassLens);
     safe('refreshAfterLoad', refreshAfterLoad);
     html.classList.remove('lg-reveal');
   }
