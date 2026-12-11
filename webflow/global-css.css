@@ -370,3 +370,11 @@ html.lg-gt-hide .reservation-widget-wrapper-floating.reservation-widget-floating
 .timeline_list.is-col .timeline_fill { transform-origin: center top; }
 .timeline_list.is-col .timeline_dot { position: absolute; left: -2.03em; top: 2.05em; margin: 0; }
 .timeline_ghost { position: absolute; right: 3vw; bottom: -0.14em; z-index: 0; font-family: var(--_typography---heading, "EB Garamond", serif); font-style: italic; font-size: clamp(7em, 22vw, 22em); line-height: 1; letter-spacing: -0.02em; white-space: nowrap; color: color-mix(in srgb, var(--_colors---dark-brown, #472F19) 6%, transparent); pointer-events: none; }
+.timeline_list.is-stair .timeline_track { display: none; }
+.timeline_svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.timeline_path { fill: none; stroke-width: 1.25; stroke-linecap: round; }
+.timeline_path.is-base { stroke: var(--_colors---hairline, #E3D9CB); }
+.timeline_path.is-fill { stroke: var(--_colors---gold, #B8995A); }
+.timeline_list.is-stair .timeline_item { position: relative; z-index: 1; }
+/* GoTable must stay clickable while Lenis smooth-scrolls */
+.lenis.lenis-smooth .reservation-widget-wrapper iframe { pointer-events: auto; }
