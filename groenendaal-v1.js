@@ -689,184 +689,59 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * GoTable reservations — the same floating widget as on the current
-   * landgoedgroenendaal.nl (restaurant 130125, layout floating, theme 320,
-   * bottom-right). Every link to /reserveren (or [data-gotable]) expands it.
-   * Loaded after the page is idle (or on first hover/click of a reserve link).
-   * <html data-gotable-id="…">           other restaurant id
-   * <html data-gotable-autoexpand="true"> let GoTable open it by itself on desktop
-   * Fallback when GoTable doesn't answer: inline widget in our own modal.
+   * GoTable reservations. Every link to /reserveren (or [data-gotable]) opens our own modal
+   * with GoTable's inline reservation widget (restaurant 130125). The widget is preloaded
+   * into the (hidden) modal once the page is idle or a reserve link is hovered, so it is
+   * usually ready the moment someone clicks. No floating GoTable widget/launcher any more:
+   * its expand command is a message to its iframe and was lost when the iframe wasn't ready.
+   * <html data-gotable-id="…">  other restaurant id
    * ------------------------------------------------------------------ */
   function gotable() {
     var sel = '[data-gotable], a[href$="/reserveren"], a[href*="/reserveren?"], a[href*="/reserveren#"]';
     var id = html.getAttribute('data-gotable-id') || '130125';
-    var autoExpand = html.getAttribute('data-gotable-autoexpand') === 'true';
-    var src = 'https://gotable.app/restaurants/' + id + '/reservations/new.js?locale=nl&layout=floating&variant=themed/320&position=bottom-right';
-    var loaded = false, failed = false, userAt = 0, quietUntil = 0;
-
-    function widget() {
-      var w = document.querySelector('.reservation-widget-wrapper-floating');
-      return w && w.reservationWidget ? { el: w, api: w.reservationWidget } : null;
-    }
-    function isReady(w) { return w && w.api.embedHeight !== undefined; }
-    function unquiet() { html.classList.remove('lg-gt-quiet'); }
-
-    function load() {
-      if (loaded) return;
-      loaded = true;
-      if (!autoExpand) {
-        // GoTable opens itself on wide screens: keep it hidden and collapsed until someone asks for it
-        html.classList.add('lg-gt-quiet');
-        quietUntil = Date.now() + 8000;
-        if (window.MutationObserver) {
-          // switch off GoTable's own auto-expand on the floating.js tag that new.js injects
-          var mo = new MutationObserver(function (muts) {
-            muts.forEach(function (m) {
-              Array.prototype.forEach.call(m.addedNodes, function (n) {
-                if (n.tagName === 'SCRIPT' && /\/widget\/[^/]+\/floating\.js/.test(n.src || '')) { n.setAttribute('data-auto-expand', 'false'); mo.disconnect(); }
-              });
-            });
-          });
-          mo.observe(document.documentElement, { childList: true, subtree: true });
-        }
-        // GoTable may open itself again later (resize, its own timers): only a click by the
-        // visitor may open it. A click on GoTable's own launcher moves focus into its iframe.
-        document.addEventListener('pointerdown', function (e) {
-          if (e.target.closest && e.target.closest('.reservation-widget-wrapper')) userAt = Date.now();
-        }, true);
-        window.addEventListener('blur', function () {
-          setTimeout(function () {
-            var a = document.activeElement;
-            if (a && a.tagName === 'IFRAME' && a.closest('.reservation-widget-wrapper')) userAt = Date.now();
-          }, 0);
-        });
-        document.addEventListener('reservation-widget-expanded', function () {
-          if (Date.now() - userAt < 10000) return; // GoTable can take a few seconds to open after a click
-          var w = widget(); if (w) w.api.collapse();
-        });
-        document.addEventListener('reservation-widget-collapsed', function () {
-          if (!userAt || Date.now() - userAt > 3000) { quietUntil = 0; unquiet(); }
-        });
-        setTimeout(unquiet, 8000);
-      }
-      var s = document.createElement('script');
-      s.id = 'gotable-widget';
-      s.src = src; // same embed as the current site
-      s.async = true;
-      s.onerror = function () { failed = true; unquiet(); };
-      document.body.appendChild(s);
-      (function settle(n) {
-        var w = widget();
-        if (isReady(w)) {
-          // accessible name for the widget iframe (Lighthouse frame-title)
-          Array.prototype.forEach.call(document.querySelectorAll('iframe[id^="iframe_gotable"]:not([title]), .reservation-widget-wrapper iframe:not([title])'), function (f) { f.setAttribute('title', 'Reserveer een tafel bij Landgoed Groenendaal'); });
-          setTimeout(function () {
-            if (Date.now() - userAt < 10000) return;
-            if (w.el.classList.contains('reservation-widget-floating-expanded')) w.api.collapse(); else unquiet();
-          }, 400);
-          return;
-        }
-        if (n < 150) setTimeout(function () { settle(n + 1); }, 100);
-      })(0);
-    }
-
-    function open(link) {
-      userAt = Date.now();
-      load();
-      var tries = 0, retried = false;
-      (function wait() {
-        var w = widget();
-        if (isReady(w)) {
-          unquiet();
-          userAt = Date.now(); // GoTable may have taken a while to load: this expand is still the visitor's click
-          w.api.expand();
-          setTimeout(function () {
-            if (!retried && !w.el.classList.contains('reservation-widget-floating-expanded')) { retried = true; userAt = Date.now(); w.api.expand(); }
-          }, 1200);
-          return;
-        }
-        if (failed || ++tries > 80) { unquiet(); fallback(link); return; }
-        setTimeout(wait, 100);
-      })();
-    }
-
     var holder = null;
-    function fallback() {
-      getModal().open('reserve', function (body) {
-        if (holder) { body.appendChild(holder); return; }
-        holder = document.createElement('div');
-        holder.className = 'lg-modal_widget';
-        holder.innerHTML = '<p class="lg-modal_loading">Reserveringen laden…</p>';
-        body.appendChild(holder);
-        var s = document.createElement('script');
-        s.src = 'https://gotable.app/widget/' + id + '/inline.js';
-        s.async = true;
-        s.onload = function () { var l = holder.querySelector('.lg-modal_loading'); if (l) l.remove(); };
-        s.onerror = function () { holder.innerHTML = '<p class="lg-modal_loading">Het reserveringssysteem laadt niet. Bel ons op 023 528 15 55.</p>'; };
-        holder.appendChild(s);
-      }, function (body) {
-        if (holder && holder.parentNode === body) body.removeChild(holder);
-      });
+
+    function preload() {
+      if (holder) return holder;
+      var m = getModal();
+      holder = document.createElement('div');
+      holder.className = 'lg-modal_widget';
+      holder.style.display = 'none'; // only shown in the reserve modal; never moved, so the iframe never reloads
+      holder.innerHTML = '<p class="lg-modal_loading">Reserveringen laden…</p>';
+      m.body.parentNode.appendChild(holder);
+      var s = document.createElement('script');
+      s.src = 'https://gotable.app/widget/' + id + '/inline.js?locale=nl&theme=320';
+      s.async = true;
+      s.onerror = function () { holder.innerHTML = '<p class="lg-modal_loading">Het reserveringssysteem laadt niet. Bel ons op <a href="tel:+31235281555">023 528 15 55</a>.</p>'; };
+      holder.appendChild(s);
+      // drop the loading line as soon as GoTable's iframe is there
+      var t0 = Date.now();
+      (function ready() {
+        var f = holder.querySelector('iframe');
+        if (f) { var l = holder.querySelector('.lg-modal_loading'); if (l) l.remove(); if (!f.title) f.title = 'Reserveer een tafel bij Landgoed Groenendaal'; return; }
+        if (Date.now() - t0 < 30000) setTimeout(ready, 150);
+      })();
+      return holder;
+    }
+
+    function open() {
+      var h = preload();
+      getModal().open('reserve', function () { h.style.display = ''; }, function () { h.style.display = 'none'; });
     }
 
     document.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest(sel);
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
-      // reserving from the open menu: close the menu first so the widget sits over the page
+      // reserving from the open menu: close the menu first
       if (html.classList.contains('lg-menu-open')) document.dispatchEvent(new CustomEvent('lg:menu-close'));
-      open(a);
+      open();
     });
-    ['pointerover', 'focusin'].forEach(function (t) {
-      document.addEventListener(t, function (e) { if (e.target.closest && e.target.closest(sel)) load(); }, { passive: true });
+    ['pointerover', 'focusin', 'touchstart'].forEach(function (t) {
+      document.addEventListener(t, function (e) { if (e.target.closest && e.target.closest(sel)) preload(); }, { passive: true });
     });
-    var idle = function () { (window.requestIdleCallback || function (f) { setTimeout(f, 1500); })(load, { timeout: 4000 }); };
+    var idle = function () { (window.requestIdleCallback || function (f) { setTimeout(f, 2000); })(preload, { timeout: 5000 }); };
     if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
-
-    // keep the closed launcher out of the way: hidden while the menu is open, while the footer
-    // (address, phone, links) is on screen and whenever a link, button or form field sits under it.
-    // On phones the launcher is not used at all (CSS); the compact button in the navbar opens the widget.
-    // Once someone opens the widget it always shows.
-    var footerOn = false, ticking = false;
-    var underLauncher = function () {
-      var w = document.querySelector('.reservation-widget-wrapper-floating.reservation-widget-floating-collapsed');
-      if (!w) return false;
-      var r = w.getBoundingClientRect();
-      if (!r.width || !r.height) return false;
-      for (var x = r.left + 4; x < r.right; x += 28) {
-        for (var y = r.top + 4; y < r.bottom; y += 18) {
-          var els = document.elementsFromPoint(x, y);
-          for (var i = 0; i < els.length; i++) {
-            var el = els[i];
-            if (w.contains(el)) continue;
-            if (el.closest('.w-webflow-badge')) break;
-            if (el.closest('a, button, input, select, textarea, label, [role="button"]')) return true;
-            break;
-          }
-        }
-      }
-      return false;
-    };
-    var syncHide = function () {
-      ticking = false;
-      var hide = footerOn || html.classList.contains('lg-menu-open') || underLauncher();
-      if (html.classList.contains('lg-gt-hide') !== hide) html.classList.toggle('lg-gt-hide', hide);
-    };
-    var queue = function () { if (!ticking) { ticking = true; requestAnimationFrame(syncHide); } };
-    var menuWas = false;
-    if (window.MutationObserver) new MutationObserver(function () {
-      // only react to the menu opening or closing, not to our own toggle
-      var m = html.classList.contains('lg-menu-open');
-      if (m !== menuWas) { menuWas = m; queue(); }
-    }).observe(html, { attributes: true, attributeFilter: ['class'] });
-    var foot = document.querySelector('.footer_component, footer');
-    if (foot && window.IntersectionObserver) {
-      new IntersectionObserver(function (en) { footerOn = en[0].isIntersecting; queue(); }, { rootMargin: '0px 0px -40px 0px' }).observe(foot);
-    }
-    window.addEventListener('scroll', queue, { passive: true });
-    window.addEventListener('resize', queue);
-    document.addEventListener('reservation-widget-collapsed', function () { setTimeout(queue, 50); });
-    setInterval(queue, 1500); // sliders and reveals move content without scrolling
   }
 
   /* ------------------------------------------------------------------ *
