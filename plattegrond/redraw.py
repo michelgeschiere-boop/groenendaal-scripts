@@ -28,6 +28,26 @@ for i,(t,r) in enumerate(log):
         info=imginfo.get(tuple(round(v,1) for v in r))
         events.append((i,'i',(fitz.Rect(r),info['xref'] if info else None)))
 events.sort(key=lambda e:e[0])
+# room labels (dark tags with white text): enlarge, anchored at the tip of the pointer
+TAGS=[]; tagmap={}
+dtag=[d for d in p.get_drawings() if d['seqno']>=1375 and CLIP.intersects(d['rect']) and 'f' in d['type'] and d.get('fill') and abs(d['fill'][0]-0.14)<0.02 and abs(d['fill'][1]-0.12)<0.02]
+for b in p.get_text('rawdict')['blocks']:
+    for l in b.get('lines',[]):
+        for sp in l['spans']:
+            if sp['color']!=0xffffff or sp['size']>10 or not CLIP.intersects(fitz.Rect(sp['bbox'])): continue
+            r=fitz.Rect(sp['bbox']); big=fitz.Rect(r.x0-6,r.y0-6,r.x1+6,r.y1+6)
+            mine=[d for d in dtag if big.contains(d['rect'])]
+            ptr=[d for d in mine if len(d['items'])>1]
+            if not ptr: continue
+            pr=ptr[0]['rect']; A=fitz.Point((pr.x0+pr.x1)/2, pr.y1)
+            sc=(8.0 if sp['size']>4 else 7.0)/sp['size']
+            TAGS.append((r,A,sc))
+            for d in mine: tagmap[d['seqno']]=(A,sc)
+def tf(pt,A,sc): return fitz.Point(A.x+(pt.x-A.x)*sc, A.y+(pt.y-A.y)*sc)
+def tagfor(rect):
+    for r,A,sc in TAGS:
+        if fitz.Rect(r.x0-1,r.y0-1,r.x1+1,r.y1+1).contains(rect): return A,sc
+    return None
 out=fitz.open(); pg=out.new_page(width=p.rect.width,height=p.rect.height)
 pg.draw_rect(CLIP, color=None, fill=hx('#FCFAF7'))
 def recolor_pix(xref):
@@ -50,12 +70,14 @@ for seq,k,obj in events:
         if xref: pg.insert_image(rect,pixmap=recolor_pix(xref),keep_proportion=False); ni+=1
         continue
     d=obj; sh=pg.new_shape()
+    T=tagmap.get(d['seqno'])
+    X=(lambda q: tf(q,*T)) if T else (lambda q: q)
     for it in d['items']:
         t=it[0]
-        if t=='l': sh.draw_line(it[1],it[2])
-        elif t=='c': sh.draw_bezier(it[1],it[2],it[3],it[4])
-        elif t=='re': sh.draw_rect(it[1])
-        elif t=='qu': sh.draw_quad(it[1])
+        if t=='l': sh.draw_line(X(it[1]),X(it[2]))
+        elif t=='c': sh.draw_bezier(X(it[1]),X(it[2]),X(it[3]),X(it[4]))
+        elif t=='re': r=it[1]; sh.draw_rect(fitz.Rect(X(r.tl),X(r.br)))
+        elif t=='qu': q=it[1]; sh.draw_quad(fitz.Quad(X(q.ul),X(q.ur),X(q.ll),X(q.lr)))
     typ=d['type']
     lc=d.get('lineCap'); lc=max(lc) if isinstance(lc,(list,tuple)) else (lc or 0)
     sh.finish(fill=rc(d.get('fill')) if 'f' in typ else None, color=rc(d.get('color')) if 's' in typ else None,
@@ -87,7 +109,9 @@ for b in p.get_text('rawdict')['blocks']:
                         pts=[(cx,cy+a),(cx-a,cy-a),(cx+a,cy-a)] if back else [(cx,cy-a),(cx-a,cy+a),(cx+a,cy+a)]
                     ts.draw_polyline(pts+[pts[0]]); ts.finish(color=None,fill=col,closePath=True)
                 elif g.strip():
-                    ts.insert_text(ch['origin'],g,fontsize=s['size'],fontname='F'+('B' if 'Bold' in s['font'] else 'R'),color=col,rotate=rot)
+                    TT=tagfor(fitz.Rect(ch['bbox'])) if s['color']==0xffffff else None
+                    org=tf(fitz.Point(ch['origin']),*TT) if TT else ch['origin']; fsz=s['size']*(TT[1] if TT else 1)
+                    ts.insert_text(org,g,fontsize=fsz,fontname='F'+('B' if 'Bold' in s['font'] else 'R'),color=col,rotate=rot)
             nt+=1
 ts.commit()
 print(nd,ni,nt)
