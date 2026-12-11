@@ -1190,11 +1190,9 @@
 
   /* ------------------------------------------------------------------ *
    * History timeline (Het landgoed, [Section] Tijdlijn)
-   * Desktop: the years step down to the right and a curved gold line draws from dot to dot while
-   * the section scrolls past (no pinning);
-   * every dot lights up as the line reaches it, the year counts up from the previous one
-   * and a large year in the background follows along. Tablet/phone: vertical line that
-   * fills while scrolling, each moment lights up as it passes.
+   * All sizes: the section stays in place and the years slide left along a straight line,
+   * about one screen of scrolling per year (as on johnhardy.com). The gold line fills,
+   * every dot lights up as it passes and a large year in the background follows along.
    * Designer and no-JS: the static row of years (nothing is hidden in CSS).
    * ------------------------------------------------------------------ */
   function timeline() {
@@ -1216,101 +1214,63 @@
         var nums = label.match(/\d{3,4}/g) || [];
         return { el: it, year: y, text: t, dot: d, label: label, last: nums.length ? +nums[nums.length - 1] : null, single: /^\d{4}$/.test(label) };
       });
-      var countUp = function (d, i, tl, at) {
-        var prev = i > 0 ? data[i - 1].last : null;
-        if (!d.single || prev === null || !d.year) return;
-        var o = { v: prev };
-        tl.fromTo(o, { v: prev }, { v: d.last, duration: 0.5, ease: 'power2.out', immediateRender: false, onUpdate: function () { d.year.textContent = this.progress() > 0 ? Math.round(o.v) : d.label; }, onReverseComplete: function () { d.year.textContent = d.label; } }, at);
-      };
-      var lightUp = function (d, tl, at) {
-        tl.fromTo(d.dot, { scale: 1, backgroundColor: '#F2EDE4', boxShadow: 'inset 0 0 0 1px rgba(71,47,25,0.35)' }, { scale: 1.9, backgroundColor: '#B8995A', boxShadow: 'inset 0 0 0 1px rgba(184,153,90,1)', duration: 0.18, ease: 'back.out(3)' }, at)
-          .to(d.dot, { scale: 1, duration: 0.25, ease: 'power2.out' }, at + 0.2)
-          .fromTo(d.year, { yPercent: 45, autoAlpha: 0 }, { yPercent: 0, autoAlpha: 1, duration: 0.35, ease: 'power3.out' }, at)
-          .fromTo(d.text, { y: '0.75em', autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.35, ease: 'power3.out' }, at + 0.08);
-      };
       var setGhost = function (i) {
         var d = data[Math.max(0, i)];
         var txt = d.last ? String(d.last) : d.label;
         if (ghost.textContent !== txt) { ghost.textContent = txt; gsap.fromTo(ghost, { autoAlpha: 0, yPercent: 8 }, { autoAlpha: 1, yPercent: 0, duration: 0.6, ease: 'expo.out', overwrite: true }); }
       };
-      var mm = gsap.matchMedia();
-      mm.add('(min-width: 992px)', function () {
-        // the years step down to the right; a curved line runs from dot to dot and draws along with scrolling
-        list.classList.add('is-row', 'is-stair');
-        var STEP = 3.25; // em per step down
-        data.forEach(function (d, i) { d.el.style.marginTop = (i * STEP) + 'em'; });
-        var NS = 'http://www.w3.org/2000/svg';
-        var svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'timeline_svg'); svg.setAttribute('aria-hidden', 'true');
-        var base = document.createElementNS(NS, 'path'); base.setAttribute('class', 'timeline_path is-base');
-        var line = document.createElementNS(NS, 'path'); line.setAttribute('class', 'timeline_path is-fill');
-        svg.appendChild(base); svg.appendChild(line); list.appendChild(svg);
-        var frac = [], L = 1;
-        function build() {
-          var lr = list.getBoundingClientRect();
-          svg.setAttribute('width', lr.width); svg.setAttribute('height', lr.height);
-          svg.setAttribute('viewBox', '0 0 ' + lr.width + ' ' + lr.height);
-          var pts = data.map(function (d) { var r = d.dot.getBoundingClientRect(); return [r.left + r.width / 2 - lr.left, r.top + r.height / 2 - lr.top]; });
-          var last = pts[pts.length - 1], dy = pts[1][1] - pts[0][1];
-          pts.push([lr.width, last[1] + dy * 0.7]); // the line runs on past the last year
-          var d = 'M' + pts[0][0] + ',' + pts[0][1], tmp = document.createElementNS(NS, 'path'), lens = [0];
-          svg.appendChild(tmp);
-          for (var i = 1; i < pts.length; i++) {
-            // run along the top of a year, then curve down just before the next dot (never through the text)
-            var p0 = pts[i - 1], p1 = pts[i], dx = p1[0] - p0[0];
-            d += ' C' + (p0[0] + dx * 0.72) + ',' + p0[1] + ' ' + (p1[0] - dx * 0.1) + ',' + p1[1] + ' ' + p1[0] + ',' + p1[1];
-            tmp.setAttribute('d', d); lens.push(tmp.getTotalLength());
-          }
-          svg.removeChild(tmp);
-          base.setAttribute('d', d); line.setAttribute('d', d);
-          L = lens[lens.length - 1] || 1;
-          frac = lens.map(function (x) { return x / L; });
-          line.style.strokeDasharray = L + ' ' + L;
-        }
-        build();
-        // the line follows the scroll position; each year plays its own short animation once the line reaches it
-        var tl = gsap.fromTo(line, { strokeDashoffset: function () { return L; } }, { strokeDashoffset: 0, ease: 'none', paused: true });
-        var lit = data.map(function (d, i) {
+      // Horizontal timeline (as on johnhardy.com): the section stays in place while the years slide to the left,
+      // about one screen of scrolling per year. The movement follows the scroll 1:1 (Lenis gives the easing);
+      // a fixed point (NOW x a step in from the left) decides which year is lit.
+      gsap.matchMedia().add({ desk: '(min-width: 768px)', mob: '(max-width: 767px)' }, function (ctx) {
+        var desk = ctx.conditions.desk, n = data.length;
+        var W = desk ? 24 : 13, G = desk ? 9 : 3, NOW = 0.95;
+        list.classList.add('is-row', 'is-h');
+        gsap.set(list, { display: 'flex', flexWrap: 'nowrap', columnGap: G + 'em', rowGap: 0 });
+        data.forEach(function (d) { gsap.set(d.el, { flex: '0 0 ' + W + 'em', width: W + 'em', maxWidth: 'none' }); });
+        var step = 1, D = 1, TW = 1;
+        var measure = function () {
+          step = data[1].el.offsetLeft - data[0].el.offsetLeft;
+          D = step * (n - 1);
+          TW = D + Math.max(list.clientWidth, window.innerWidth);
+          track.style.right = 'auto'; track.style.width = TW + 'px';
+        };
+        var perStep = function () { return window.innerHeight * (desk ? 0.9 : 0.75); };
+        var lit = data.map(function (d) {
           var t = gsap.timeline({ paused: true });
-          if (i === 0) t.fromTo(d.dot, { backgroundColor: '#F2EDE4' }, { backgroundColor: '#B8995A', duration: 0.3 });
-          else { lightUp(d, t, 0); countUp(d, i, t, 0); }
+          t.fromTo(d.dot, { scale: 1, backgroundColor: '#F2EDE4', boxShadow: 'inset 0 0 0 1px rgba(71,47,25,0.35)' }, { scale: 1.9, backgroundColor: '#B8995A', boxShadow: 'inset 0 0 0 1px rgba(184,153,90,1)', duration: 0.18, ease: 'back.out(3)' }, 0)
+            .to(d.dot, { scale: 1, duration: 0.3, ease: 'power2.out' }, 0.2)
+            .fromTo([d.year, d.text].filter(Boolean), { autoAlpha: 0.28 }, { autoAlpha: 1, duration: 0.45, ease: 'power2.out', stagger: 0.06 }, 0);
           return { t: t, on: false };
         });
-        data.forEach(function (d, i) { if (i > 0) gsap.set([d.year, d.text], { autoAlpha: 0 }); });
-        var reach = function (p) {
+        gsap.set(data.map(function (d) { return [d.year, d.text]; }).flat().filter(Boolean), { autoAlpha: 0.28 });
+        var update = function (p) {
+          gsap.set(fill, { scaleX: Math.min(1, (NOW * step + p * D) / TW) });
           var idx = 0;
           lit.forEach(function (x, i) {
-            var on = p >= frac[i] - 0.015;
+            var on = i === 0 || p >= (i - NOW) / (n - 1);
             if (on) idx = i;
-            if (on !== x.on) { x.on = on; if (on) x.t.timeScale(1).play(); else { x.t.timeScale(2).reverse(); if (data[i].year && i > 0) setTimeout(function () { if (!x.on) data[i].year.textContent = data[i].label; }, 450); } }
+            if (on !== x.on) { x.on = on; if (on) x.t.timeScale(1).play(); else x.t.timeScale(2).reverse(); }
           });
           setGhost(idx);
         };
-        var drawn = { p: 0 };
-        var st = ScrollTrigger.create({
-          trigger: list, start: 'top 85%', end: 'bottom 20%',
-          invalidateOnRefresh: true, onRefreshInit: build,
-          onUpdate: function (self) {
-            gsap.to(drawn, { p: self.progress, duration: 0.9, ease: 'power2.out', overwrite: true, onUpdate: function () { tl.progress(drawn.p); reach(drawn.p); } });
+        measure();
+        var tw = gsap.to(list, {
+          x: function () { return -D; }, ease: 'none',
+          scrollTrigger: {
+            trigger: sec, pin: sec, scrub: true, refreshPriority: 1, invalidateOnRefresh: true,
+            start: function () { return sec.offsetHeight < window.innerHeight ? 'center center' : 'top top'; },
+            end: function () { return '+=' + Math.round((n - 1) * perStep()); },
+            onRefreshInit: measure,
+            onUpdate: function (self) { update(self.progress); }
           }
         });
-        drawn.p = st.progress; tl.progress(drawn.p); reach(drawn.p);
+        update(tw.scrollTrigger.progress);
         return function () {
-          st.kill(); tl.kill(); lit.forEach(function (x) { x.t.kill(); });
-          list.classList.remove('is-row', 'is-stair'); svg.remove();
-          data.forEach(function (d) { d.el.style.marginTop = ''; if (d.year) d.year.textContent = d.label; });
-          gsap.set(data.map(function (d) { return [d.dot, d.year, d.text]; }).flat(), { clearProps: 'all' });
+          tw.scrollTrigger && tw.scrollTrigger.kill(); tw.kill(); lit.forEach(function (x) { x.t.kill(); });
+          list.classList.remove('is-row', 'is-h'); track.style.width = ''; track.style.right = '';
+          gsap.set([list, fill].concat(data.map(function (d) { return [d.el, d.dot, d.year, d.text]; }).flat().filter(Boolean)), { clearProps: 'all' });
         };
-      });
-      mm.add('(max-width: 991px)', function () {
-        list.classList.add('is-col');
-        var tw = gsap.fromTo(fill, { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: { trigger: list, start: 'top 70%', end: 'bottom 60%', scrub: 0.6 } });
-        var sts = data.map(function (d, i) {
-          var tl = gsap.timeline({ paused: true });
-          lightUp(d, tl, 0); countUp(d, i, tl, 0);
-          return ScrollTrigger.create({ trigger: d.el, start: 'top 68%', onEnter: function () { tl.play(); setGhost(i); }, onLeaveBack: function () { tl.reverse(); setGhost(i - 1); } });
-        });
-        gsap.set(data.map(function (d) { return [d.year, d.text]; }).flat(), { autoAlpha: 0 });
-        return function () { tw.scrollTrigger && tw.scrollTrigger.kill(); tw.kill(); sts.forEach(function (x) { x.kill(); }); list.classList.remove('is-col'); };
       });
     });
   }
