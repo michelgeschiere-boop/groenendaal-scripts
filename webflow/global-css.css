@@ -341,11 +341,12 @@ html.lg-gt-quiet .reservation-widget-wrapper-floating { visibility: hidden !impo
 .wf-design-mode .reservation-widget-wrapper-floating { display: none !important; }
 
 /* GoTable launcher out of the way while the menu is open or the footer is in view (script sets html.lg-gt-hide) */
-html.lg-gt-hide .reservation-widget-wrapper-floating.reservation-widget-floating-collapsed{opacity:0 !important;visibility:hidden !important;pointer-events:none !important}
-.reservation-widget-wrapper-floating.reservation-widget-floating-collapsed{transition:opacity 0.25s ease,visibility 0.25s}
-/* phones: no floating launcher over the content; a compact 'Reserveer' button sits in the navbar instead */
+/* hide the 'Made in Webflow' badge */
+.w-webflow-badge{display:none !important;visibility:hidden !important}
+/* no floating GoTable launcher anywhere: reserving goes through the button in the navbar (the opened widget still shows) */
+.reservation-widget-wrapper-floating.reservation-widget-floating-collapsed{visibility:hidden !important;opacity:0 !important;pointer-events:none !important}
+/* phones: a compact 'Reserveer' button in the navbar */
 @media screen and (max-width:767px){
-  .reservation-widget-wrapper-floating.reservation-widget-floating-collapsed{visibility:hidden !important;opacity:0 !important;pointer-events:none !important}
   [data-nav] .navbar_right{display:flex;justify-content:flex-end;align-items:center}
   [data-nav] .navbar_right .navbar_lang,[data-nav] .navbar_right .navbar_link{display:none}
   [data-nav] .navbar_right .button{padding:0.7em 0.75em;white-space:nowrap}
