@@ -741,7 +741,7 @@
           }, 0);
         });
         document.addEventListener('reservation-widget-expanded', function () {
-          if (Date.now() - userAt < 3000) return;
+          if (Date.now() - userAt < 10000) return; // GoTable can take a few seconds to open after a click
           var w = widget(); if (w) w.api.collapse();
         });
         document.addEventListener('reservation-widget-collapsed', function () {
@@ -761,7 +761,7 @@
           // accessible name for the widget iframe (Lighthouse frame-title)
           Array.prototype.forEach.call(document.querySelectorAll('iframe[id^="iframe_gotable"]:not([title]), .reservation-widget-wrapper iframe:not([title])'), function (f) { f.setAttribute('title', 'Reserveer een tafel bij Landgoed Groenendaal'); });
           setTimeout(function () {
-            if (Date.now() - userAt < 3000) return;
+            if (Date.now() - userAt < 10000) return;
             if (w.el.classList.contains('reservation-widget-floating-expanded')) w.api.collapse(); else unquiet();
           }, 400);
           return;
@@ -778,6 +778,7 @@
         var w = widget();
         if (isReady(w)) {
           unquiet();
+          userAt = Date.now(); // GoTable may have taken a while to load: this expand is still the visitor's click
           w.api.expand();
           setTimeout(function () {
             if (!retried && !w.el.classList.contains('reservation-widget-floating-expanded')) { retried = true; userAt = Date.now(); w.api.expand(); }
