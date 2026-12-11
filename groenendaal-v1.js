@@ -1187,7 +1187,7 @@
 
   /* ------------------------------------------------------------------ *
    * History timeline (Het landgoed, [Section] Tijdlijn)
-   * Desktop: the section pins while you scroll; a gold line draws through the years,
+   * Desktop: while the section scrolls past (no pinning), a gold line draws through the years,
    * every dot lights up as the line reaches it, the year counts up from the previous one
    * and a large year in the background follows along. Tablet/phone: vertical line that
    * fills while scrolling, each moment lights up as it passes.
@@ -1231,7 +1231,7 @@
       };
       var mm = gsap.matchMedia();
       mm.add('(min-width: 992px)', function () {
-        list.classList.add('is-row'); sec.classList.add('tl-pin');
+        list.classList.add('is-row');
         var listW = function () { return list.getBoundingClientRect().width || 1; };
         var pos = data.map(function (d) { return d.el.getBoundingClientRect().left - list.getBoundingClientRect().left; });
         var total = items.length;
@@ -1245,8 +1245,9 @@
         });
         tl.to({}, { duration: 0.6 });
         var st = ScrollTrigger.create({
-          trigger: sec, start: 'top top', end: function () { return '+=' + Math.round(window.innerHeight * (0.45 * total)); },
-          pin: true, scrub: 0.8, animation: tl, anticipatePin: 1,
+          // no pinning: the line draws along with normal scrolling, so nobody gets stuck here
+          trigger: list, start: 'top 85%', end: 'bottom 40%',
+          scrub: 0.6, animation: tl,
           onUpdate: function (self) {
             var t = self.progress * tl.duration(), idx = -1;
             data.forEach(function (d, i) { if (t >= Math.max(0, pos[i] / listW()) * total - 0.01) idx = i; });
@@ -1256,7 +1257,7 @@
         setGhost(0);
         var restore = function () { var t = st.progress * tl.duration(); data.forEach(function (d, i) { if (d.year && t < Math.max(0, pos[i] / listW()) * total) d.year.textContent = d.label; }); };
         ScrollTrigger.addEventListener('refresh', restore); restore();
-        return function () { ScrollTrigger.removeEventListener('refresh', restore); st.kill(); tl.kill(); list.classList.remove('is-row'); sec.classList.remove('tl-pin'); gsap.set(data.map(function (d) { return [d.dot, d.year, d.text]; }).flat().concat([fill]), { clearProps: 'all' }); data.forEach(function (d) { if (d.year) d.year.textContent = d.label; }); };
+        return function () { ScrollTrigger.removeEventListener('refresh', restore); st.kill(); tl.kill(); list.classList.remove('is-row'); gsap.set(data.map(function (d) { return [d.dot, d.year, d.text]; }).flat().concat([fill]), { clearProps: 'all' }); data.forEach(function (d) { if (d.year) d.year.textContent = d.label; }); };
       });
       mm.add('(max-width: 991px)', function () {
         list.classList.add('is-col');
