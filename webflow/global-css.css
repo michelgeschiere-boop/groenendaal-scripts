@@ -179,29 +179,48 @@ html.lg-menu-open [data-nav] .button {
 /* on short laptop screens the cards get a bit smaller, so the pinned block (title → links) fits with room below */
 @media screen and (min-width: 992px) { [data-slider] .card_component { width: min(26.25em, calc((100svh - 22em) * 0.8)); } }
 
-/* ---------- 8a. Card hover: a hairline draws along the bottom of the photo, a small arrow slides in above its end ---------- */
-.card_image-wrap { position: relative; }
-.card_image { transition: transform 1s cubic-bezier(0.19, 1, 0.22, 1), filter 0.5s ease; }
-.card_image-wrap::before, .card_image-wrap::after {
-  content: ""; position: absolute; z-index: 1; pointer-events: none; color: var(--_colors---warm-white, #F7F3EC);
+/* ---------- 8a. Photo-card hover (slider cards, agenda cards, option cards, tiles):
+   a hairline draws along the bottom of the photo, a small arrow slides in above its right end.
+   On tiles the line sits on the text link's underline, so it reads as that underline running on. ---------- */
+.card_image-wrap, .agenda_image-wrap, .option_image-wrap { position: relative; }
+.card_image, .agenda_image, .option_image { transition: transform 1s cubic-bezier(0.19, 1, 0.22, 1), filter 0.5s ease; }
+.card_image-wrap::before, .agenda_image-wrap::before, .option_image-wrap::before, .tile_component::before,
+.card_image-wrap::after, .agenda_image-wrap::after, .option_image-wrap::after, .tile_component::after {
+  content: ""; position: absolute; z-index: 2; pointer-events: none; color: var(--_colors---warm-white, #F7F3EC);
 }
 /* hairline: draws in from the left, retracts to the right */
-.card_image-wrap::before {
+.card_image-wrap::before, .agenda_image-wrap::before, .option_image-wrap::before, .tile_component::before {
   left: 1.25em; right: 1.25em; bottom: 1.25em; height: 1px; background: currentColor; opacity: 0.92;
   transform: scaleX(0); transform-origin: right center; transition: transform 0.25s cubic-bezier(0.65, 0, 0.35, 1);
 }
 /* small arrow above the right end of the line (SVG as mask, so it takes currentColor) */
-.card_image-wrap::after {
+.card_image-wrap::after, .agenda_image-wrap::after, .option_image-wrap::after, .tile_component::after {
   right: 1.25em; bottom: 1.75em; width: 1.25em; height: 0.7em; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9' fill='none' stroke='%23000' stroke-width='1'%3E%3Cpath d='M0 4.5H15M11 .5l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9' fill='none' stroke='%23000' stroke-width='1'%3E%3Cpath d='M0 4.5H15M11 .5l4 4-4 4'/%3E%3C/svg%3E") center / contain no-repeat;
   opacity: 0; transform: translateX(-0.75em);
   transition: opacity 0.15s ease, transform 0.25s cubic-bezier(0.65, 0, 0.35, 1);
 }
+/* tiles: same insets as .tile_content (2.5em / 2em tablet / 1.5em mobile) */
+.tile_component::before { left: 2.5em; right: 2.5em; bottom: 2.5em; }
+.tile_component::after { right: 2.5em; bottom: 3.1em; }
+@media screen and (max-width: 991px) {
+  .tile_component::before { left: 2em; right: 2em; bottom: 2em; }
+  .tile_component::after { right: 2em; bottom: 2.6em; }
+}
+@media screen and (max-width: 767px) {
+  .tile_component::before { left: 1.5em; right: 1.5em; bottom: 1.5em; }
+  .tile_component::after { right: 1.5em; bottom: 2.1em; }
+}
 @media (hover: hover) {
-  a.card_component[href]:hover .card_image { transform: scale(1.03); filter: brightness(0.9); }
-  a.card_component[href]:hover .card_image-wrap::before { transform: scaleX(1); transform-origin: left center; transition: transform 0.5s cubic-bezier(0.65, 0, 0.35, 1); }
-  a.card_component[href]:hover .card_image-wrap::after { opacity: 1; transform: none; transition: opacity 0.3s ease 0.25s, transform 0.55s cubic-bezier(0.19, 1, 0.22, 1) 0.25s; }
+  a.card_component[href]:hover .card_image, a.agenda_card[href]:hover .agenda_image,
+  .option_card:has(a[href]):hover .option_image, a.option_card[href]:hover .option_image { transform: scale(1.03); filter: brightness(0.9); }
+  a.card_component[href]:hover .card_image-wrap::before, a.agenda_card[href]:hover .agenda_image-wrap::before,
+  .option_card:has(a[href]):hover .option_image-wrap::before, a.option_card[href]:hover .option_image-wrap::before,
+  a.tile_component[href]:hover::before { transform: scaleX(1); transform-origin: left center; transition: transform 0.5s cubic-bezier(0.65, 0, 0.35, 1); }
+  a.card_component[href]:hover .card_image-wrap::after, a.agenda_card[href]:hover .agenda_image-wrap::after,
+  .option_card:has(a[href]):hover .option_image-wrap::after, a.option_card[href]:hover .option_image-wrap::after,
+  a.tile_component[href]:hover::after { opacity: 1; transform: none; transition: opacity 0.3s ease 0.25s, transform 0.55s cubic-bezier(0.19, 1, 0.22, 1) 0.25s; }
   a.card_component[href]:hover .text-link { border-bottom-color: transparent; }
   a.card_component[href]:hover .text-link::after { animation: lg-underline 1.1s forwards; }
 }
