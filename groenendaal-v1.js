@@ -10,6 +10,8 @@
   var html = document.documentElement;
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var lenis = null;
+  var isPhone = window.matchMedia('(max-width: 767px)').matches; // timing is a bit quicker on phones
+  var canHover = window.matchMedia('(hover: hover) and (pointer: fine)');
   var introUntil = 0; // performance.now() timestamp until which first-screen animations wait (home intro)
   function introWait(extra) { return Math.max(0, (introUntil - performance.now()) / 1000) + (extra || 0); }
 
@@ -95,16 +97,16 @@
     }
 
     groups.forEach(function (group) {
-      var stagger = num(group.getAttribute('data-stagger'), 130) / 1000;
-      var distance = group.getAttribute('data-distance') || '2em';
-      var start = group.getAttribute('data-start') || 'top 82%';
+      var stagger = num(group.getAttribute('data-stagger'), 130) / 1000 * (isPhone ? 0.7 : 1);
+      var distance = group.getAttribute('data-distance') || (isPhone ? '1.5em' : '2em');
+      var start = group.getAttribute('data-start') || (isPhone ? 'top 90%' : 'top 82%');
       var items = [];
       revealChildren(group).forEach(function (child) { collect(child, items); });
       if (!items.length) return;
       // items that follow a line-revealed heading wait for its lines (label → title → buttons)
       var heads = $$('[data-split-done]', group);
       var offsets = items.map(function (item) {
-        return heads.some(function (h) { return h.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING; }) ? 0.35 : 0;
+        return heads.some(function (h) { return h.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING; }) ? (isPhone ? 0.2 : 0.35) : 0;
       });
       var staggerFn = function (i) { return i * stagger + offsets[i]; };
       gsap.set(items, { autoAlpha: 0, y: distance });
@@ -113,7 +115,7 @@
         start: start,
         once: true,
         onEnter: function () {
-          gsap.to(items, { autoAlpha: 1, y: 0, duration: 1.4, ease: 'expo.out', stagger: staggerFn, delay: introWait(), clearProps: 'transform,opacity,visibility' });
+          gsap.to(items, { autoAlpha: 1, y: 0, duration: isPhone ? 1 : 1.4, ease: 'expo.out', stagger: staggerFn, delay: introWait(), clearProps: 'transform,opacity,visibility' });
         }
       });
     });
@@ -159,13 +161,13 @@
           });
           var vars = {
             yPercent: 110,
-            duration: config.duration,
-            stagger: config.stagger,
+            duration: config.duration * (isPhone ? 0.75 : 1),
+            stagger: config.stagger * (isPhone ? 0.7 : 1),
             ease: 'expo.out'
           };
           // already in (or above) the viewport: play right away; otherwise on scroll
           if (heading.getBoundingClientRect().top < window.innerHeight * 0.85) vars.delay = introWait(heading.closest('.hero_component') ? 0.2 : 0.1);
-          else vars.scrollTrigger = { trigger: heading, start: 'top 85%', once: true };
+          else vars.scrollTrigger = { trigger: heading, start: isPhone ? 'top 92%' : 'top 85%', once: true };
           return gsap.from(instance[type], vars);
         }
       });
@@ -233,6 +235,7 @@
             .fromTo(visual.querySelectorAll('img'), { scale: 1.08 }, { scale: 1, duration: 1.4, ease: 'expo.out' }, 0.18);
           if (rest.length) tl.fromTo(rest, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.8, ease: 'power2.out', stagger: 0.08 }, 0.8);
           tl.add(function () { gsap.set(menu, { clearProps: 'clipPath' }); });
+          if (isPhone) tl.timeScale(1.5);
         }
         var first = menu.querySelector('[data-menu-link]') || menu.querySelector('a, button');
         if (first) first.focus({ preventScroll: true });
@@ -243,6 +246,7 @@
           tl.to(links.concat(rest), { autoAlpha: 0, duration: 0.3, ease: 'power2.in' }, 0)
             .fromTo(menu, { clipPath: 'inset(0% 0% 0% 0%)' }, { clipPath: 'inset(0% 0% 100% 0%)', duration: 0.8, ease: 'expo.inOut' }, 0.1)
             .add(function () { gsap.set(menu, { clearProps: 'opacity,visibility,clipPath' }); gsap.set(links.concat(rest), { clearProps: 'opacity,visibility,transform' }); });
+          if (isPhone) tl.timeScale(1.4);
         }
         if (lastFocus) lastFocus.focus({ preventScroll: true });
       }
@@ -279,8 +283,9 @@
     show(current ? current.getAttribute('data-menu-link') : visuals[0].getAttribute('data-menu-visual'));
     $$('[data-menu-link]', menu).forEach(function (l) {
       var key = l.getAttribute('data-menu-link');
-      l.addEventListener('mouseenter', function () { show(key); });
-      l.addEventListener('focus', function () { show(key); });
+      // touch screens fire mouseenter/focus on a tap: no hover state there, only a real pointer or the keyboard
+      l.addEventListener('mouseenter', function () { if (canHover.matches) show(key); });
+      l.addEventListener('focus', function () { if (l.matches(':focus-visible')) show(key); });
     });
   }
 
@@ -1483,7 +1488,7 @@
           TW = D + Math.max(list.clientWidth, window.innerWidth);
           track.style.right = 'auto'; track.style.width = TW + 'px';
         };
-        var perStep = function () { return window.innerHeight * (desk ? 0.9 : 0.75); };
+        var perStep = function () { return window.innerHeight * (desk ? 0.9 : 0.4); };
         var lit = data.map(function (d) {
           var t = gsap.timeline({ paused: true });
           t.fromTo(d.dot, { scale: 1, backgroundColor: '#F2EDE4', boxShadow: 'inset 0 0 0 1px rgba(71,47,25,0.35)' }, { scale: 1.9, backgroundColor: '#B8995A', boxShadow: 'inset 0 0 0 1px rgba(184,153,90,1)', duration: 0.18, ease: 'back.out(3)' }, 0)

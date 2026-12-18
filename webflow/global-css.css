@@ -66,7 +66,7 @@ html.lg-reveal [data-nav] h1, html.lg-reveal [data-nav] h2, html.lg-reveal [data
 }
 .button:active { transform: scale(0.98); }
 /* Outline buttons: no border on hover, the fill is the hover state */
-.button.is-outline:hover { border-color: transparent; }
+@media (hover: hover) { .button.is-outline:hover { border-color: transparent; } }
 
 /* ---------- 5. Header states ---------- */
 [data-nav] { transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease; }
@@ -462,8 +462,29 @@ html.lg-gt-quiet .reservation-widget-wrapper-floating { visibility: hidden !impo
 /* GoTable must stay clickable while Lenis smooth-scrolls */
 .lenis.lenis-smooth .reservation-widget-wrapper iframe { pointer-events: auto; }
 
-/* ---------- Plan een bezoek (mobiel): wit vlak over de hele breedte, loopt door in de footer ---------- */
+/* ---------- Mobiel: witte vlakken in een box over de hele breedte (≤767px, padding-global = 1.25em) ---------- */
 @media screen and (max-width: 767px) {
-  .visit_section { padding-bottom: 0; }
+  .visit_section { padding-bottom: 0; } /* Plan een bezoek loopt door in de footer */
   .visit_card, .visit_card:where(.w-variant-f907fbef-1ea4-2cb8-2ee0-7b41bee66782), .visit_card:where(.w-variant-7f00543b-ab7e-c2af-7577-82511abdc419) { margin-left: -1.25em; margin-right: -1.25em; padding: 3em 1.25em 1em; border: 0; background-color: var(--_colors---off-white, #FCFAF7); }
+  .floorplan_box { margin-left: -1.25em; margin-right: -1.25em; padding-left: 1.25em; padding-right: 1.25em; }
+  .feature-menu_card { margin-left: -1.25em; margin-right: -1.25em; padding-left: 1.25em; padding-right: 1.25em; }
+  .ctaphoto_card { margin-left: -1.25em; margin-right: -1.25em; padding-left: 1.25em; padding-right: 1.25em; }
+  .roomgallery_top { margin-left: -1.25em; margin-right: -1.25em; }
+  .roomgallery_panel { padding-left: 1.25em; padding-right: 1.25em; }
+  .map_wrap { margin-left: -1.25em; margin-right: -1.25em; }
+  .map_card { border-width: 0; box-shadow: none; padding-left: 1.25em; padding-right: 1.25em; }
+}
+
+/* ---------- Mobiel: wat op desktop rechts staat, links uitlijnen ---------- */
+@media screen and (max-width: 767px) {
+  .atmos_figure.is-portrait { margin-left: 0; } /* Vermeerzaal (Privé), loungeterras (Restaurant) */
+  .menu_illustration { align-self: flex-start; }
+  .menu_robin { right: auto; left: -1.5em; }
+}
+
+/* ---------- Touch: geen blijvende hover-states na een tik ---------- */
+@media (hover: none), (pointer: coarse) {
+  .button:hover, .button._w-button:hover { background-color: var(--_colors---dark-brown, #472F19); border-color: var(--_colors---dark-brown, #472F19); }
+  .button.is-light:hover { background-color: var(--_colors---warm-white, #F7F3EC); border-color: var(--_colors---warm-white, #F7F3EC); }
+  .button.is-outline:hover { background-color: transparent; border-color: var(--_colors---dark-brown, #472F19); color: var(--_colors---dark-brown, #472F19); }
 }
