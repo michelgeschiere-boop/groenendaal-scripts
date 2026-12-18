@@ -487,7 +487,11 @@
    * [data-floorplan]  (optional data-floorplan-default="verweyzaal")
    *   [data-room="verweyzaal"]          clickable room in the plan
    *   [data-room-item="verweyzaal"]     CMS item in the side panel (only the active one shows)
+   * Phone/tablet (≤991px): a tap on the plan (or the "Vergroot" button) opens a
+   * full-screen viewer: swipe to pan, pinch / double-tap / +− to zoom, and
+   * (variant with panels) tap a room to select it and jump to its panel.
    * ------------------------------------------------------------------ */
+  var fpCompact = window.matchMedia('(max-width: 991px)');
   function floorplans() {
     $$('[data-floorplan]').forEach(function (plan) {
       var rooms = $$('[data-room]', plan);
@@ -505,11 +509,13 @@
           if (on && animate && hasGsap() && !reduceMotion) gsap.fromTo(it, { autoAlpha: 0, y: '0.75em' }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'expo.out' });
         });
       }
+      function hasPanel(key) { return items.some(function (it) { return it.getAttribute('data-room-item') === key; }); }
+      plan._lgSelect = select;
+      plan._lgHasPanel = hasPanel;
       rooms.forEach(function (r) {
         var key = r.getAttribute('data-room');
         // no panels (variant 'Volledig'): the plan is only to look at, nothing to click
-        var hasItem = items.length > 0 && items.some(function (it) { return it.getAttribute('data-room-item') === key; });
-        if (!hasItem) { r.classList.add('is-static'); return; }
+        if (!hasPanel(key)) { r.classList.add('is-static'); return; }
         if (r.tagName !== 'BUTTON' && r.tagName !== 'A') { r.setAttribute('role', 'button'); r.setAttribute('tabindex', '0'); }
         r.addEventListener('click', function (e) { e.preventDefault(); select(key, true); });
         r.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(key, true); } });
@@ -518,8 +524,315 @@
         var def = plan.getAttribute('data-floorplan-default') || items[0].getAttribute('data-room-item');
         select(def, false);
       }
+      safe('floorplan viewer', function () { floorplanZoom(plan, items.length > 0); });
     });
   }
+
+  // Small screens: tap the plan to open it full screen
+  function floorplanZoom(plan, withPanels) {
+    var canvas = plan.querySelector('.floorplan_canvas');
+    if (!canvas || isDesigner()) return;
+    var holder = canvas.parentElement; // .floorplan_scroll
+    holder.classList.add('lg-fp-holder');
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lg-fp-expand';
+    btn.setAttribute('aria-label', 'Plattegrond groot bekijken');
+    btn.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 6V1.5H6M10 1.5h4.5V6M14.5 10v4.5H10M6 14.5H1.5V10" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span>Bekijk groot</span>';
+    var below = plan.querySelector('.floorplan_below');
+    if (below) below.insertBefore(btn, below.firstChild); else holder.appendChild(btn);
+    btn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); fpViewer.open(plan, withPanels, btn); });
+    // capture phase: on small screens a tap anywhere on the plan opens the viewer (rooms are chosen in there)
+    canvas.addEventListener('click', function (e) {
+      if (!fpCompact.matches) return;
+      e.preventDefault(); e.stopPropagation();
+      fpViewer.open(plan, withPanels, btn);
+    }, true);
+
+    // hint under the plan (variant with panels): tell phones to tap to enlarge
+    var hint = plan.querySelector('.floorplan_hint');
+    if (hint && withPanels) {
+      var desktopText = hint.textContent;
+      var sync = function () { hint.textContent = fpCompact.matches ? 'Kies in de grote weergave een ruimte voor foto’s en capaciteit' : desktopText; };
+      sync();
+      if (fpCompact.addEventListener) fpCompact.addEventListener('change', sync);
+    }
+  }
+
+  var fpViewer = (function () {
+    var root, stage, content, hintEl, closeBtn, zoomIn, zoomOut;
+    var plan = null, withPanels = false, returnFocus = null, isOpen = false, pushed = false;
+    var W0 = 2400, H0 = 1738;            // layout size of the cloned canvas (css px, before scaling)
+    var s = 1, x = 0, y = 0;             // current transform
+    var sMin = 1, sMax = 2, sStart = 1;  // zoom limits
+    var anim = null, vel = null;
+
+    function build() {
+      root = document.createElement('div');
+      root.className = 'lg-fp-viewer';
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-modal', 'true');
+      root.setAttribute('aria-label', 'Plattegrond');
+      root.setAttribute('data-lenis-prevent', '');
+      root.hidden = true;
+      root.innerHTML =
+        '<div class="lg-fp-bar"><div class="text-style-eyebrow">Plattegrond</div>' +
+        '<button type="button" class="lg-fp-close"><span>Sluiten</span><i aria-hidden="true"></i></button></div>' +
+        '<div class="lg-fp-stage"><div class="lg-fp-content"></div>' +
+        '<div class="lg-fp-hint" aria-hidden="true"></div>' +
+        '<div class="lg-fp-zoom"><button type="button" class="lg-fp-zbtn" data-z="in" aria-label="Inzoomen">+</button>' +
+        '<button type="button" class="lg-fp-zbtn" data-z="out" aria-label="Uitzoomen">−</button></div></div>';
+      document.body.appendChild(root);
+      stage = root.querySelector('.lg-fp-stage');
+      content = root.querySelector('.lg-fp-content');
+      hintEl = root.querySelector('.lg-fp-hint');
+      closeBtn = root.querySelector('.lg-fp-close');
+      zoomIn = root.querySelector('[data-z="in"]');
+      zoomOut = root.querySelector('[data-z="out"]');
+      closeBtn.addEventListener('click', function () { requestClose(); });
+      zoomIn.addEventListener('click', function () { zoomBy(1.6); });
+      zoomOut.addEventListener('click', function () { zoomBy(1 / 1.6); });
+      root.addEventListener('keydown', onKey);
+      window.addEventListener('popstate', function () { if (isOpen) { pushed = false; close(); } });
+      window.addEventListener('resize', function () { if (isOpen) { var c = centerPoint(); measure(); setView(Math.min(Math.max(s, sMin), sMax), c.px, c.py); } });
+      gestures();
+    }
+
+    /* ---- geometry ---- */
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function bounds() {
+      var sw = stage.clientWidth, sh = stage.clientHeight, w = W0 * s, h = H0 * s;
+      x = w <= sw ? (sw - w) / 2 : clamp(x, sw - w, 0);
+      y = h <= sh ? (sh - h) / 2 : clamp(y, sh - h, 0);
+    }
+    function apply() { content.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + s + ')'; }
+    function measure() {
+      var sw = stage.clientWidth, sh = stage.clientHeight;
+      sMin = Math.min(sw / W0, sh / H0);                 // whole plan visible
+      sStart = Math.max(sMin, Math.min(sh / H0, sMin * 2)); // about twice the screen width: swipe left/right
+      sMax = Math.max(sStart * 3, 4086 / W0);            // up to the source resolution
+      zoomOut.disabled = s <= sMin + 0.001;
+      zoomIn.disabled = s >= sMax - 0.001;
+    }
+    function centerPoint() { return { px: (stage.clientWidth / 2 - x) / s, py: (stage.clientHeight / 2 - y) / s }; }
+    // show content point (px, py) in the middle of the stage at scale ns
+    function setView(ns, px, py) {
+      s = ns; x = stage.clientWidth / 2 - px * s; y = stage.clientHeight / 2 - py * s;
+      bounds(); apply(); updateButtons();
+    }
+    function updateButtons() { zoomOut.disabled = s <= sMin + 0.001; zoomIn.disabled = s >= sMax - 0.001; }
+    function stopAnim() { if (anim) { cancelAnimationFrame(anim); anim = null; } }
+    function animateTo(ns, ax, ay) { // zoom to ns keeping stage point (ax, ay) fixed
+      stopAnim();
+      ns = clamp(ns, sMin, sMax);
+      var px = (ax - x) / s, py = (ay - y) / s;
+      var s0 = s, x0 = x, y0 = y;
+      s = ns; x = ax - px * ns; y = ay - py * ns; bounds();
+      var s1 = s, x1 = x, y1 = y;
+      s = s0; x = x0; y = y0;
+      if (reduceMotion) { s = s1; x = x1; y = y1; apply(); updateButtons(); return; }
+      var t0 = performance.now(), dur = 380;
+      content.classList.add('is-moving');
+      (function step(now) {
+        var t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
+        s = s0 + (s1 - s0) * e; x = x0 + (x1 - x0) * e; y = y0 + (y1 - y0) * e;
+        apply();
+        if (t < 1) anim = requestAnimationFrame(step); else { anim = null; content.classList.remove('is-moving'); updateButtons(); }
+      })(t0);
+    }
+    function zoomBy(f) { hideHint(); animateTo(s * f, stage.clientWidth / 2, stage.clientHeight / 2); }
+
+    /* ---- touch / mouse ---- */
+    function gestures() {
+      var pts = {}, mode = null, startPan = null, pinch = null, tap = null, lastTap = null, track = [];
+      function list() { return Object.keys(pts).map(function (k) { return pts[k]; }); }
+      function local(e) { var r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+      function beginPan(p) { mode = 'pan'; startPan = { px: p.x, py: p.y, x: x, y: y }; track = [{ x: p.x, y: p.y, t: performance.now() }]; }
+      function beginPinch() {
+        var l = list(), a = l[0], b = l[1];
+        var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        mode = 'pinch';
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: s, cx: (mx - x) / s, cy: (my - y) / s };
+      }
+      stage.addEventListener('pointerdown', function (e) {
+        if (e.target.closest('.lg-fp-zoom')) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        stopAnim(); vel = null; hideHint();
+        try { stage.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+        var p = local(e);
+        pts[e.pointerId] = p;
+        content.classList.add('is-moving');
+        if (list().length === 1) { beginPan(p); tap = { x: p.x, y: p.y, t: performance.now(), target: e.target }; }
+        else { tap = null; beginPinch(); }
+      });
+      stage.addEventListener('pointermove', function (e) {
+        if (!pts[e.pointerId]) return;
+        var p = local(e);
+        pts[e.pointerId] = p;
+        if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 8) tap = null;
+        if (mode === 'pan') {
+          x = startPan.x + (p.x - startPan.px); y = startPan.y + (p.y - startPan.py);
+          bounds(); apply();
+          track.push({ x: p.x, y: p.y, t: performance.now() });
+          if (track.length > 6) track.shift();
+        } else if (mode === 'pinch' && list().length >= 2) {
+          var l = list(), a = l[0], b = l[1];
+          var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+          var ns = clamp(pinch.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, sMin * 0.9, sMax * 1.1);
+          s = ns; x = mx - pinch.cx * ns; y = my - pinch.cy * ns;
+          bounds(); apply();
+        }
+      });
+      function end(e) {
+        if (!pts[e.pointerId]) return;
+        delete pts[e.pointerId];
+        var left = list();
+        if (left.length === 1) { beginPan(left[0]); return; }
+        if (left.length > 1) { beginPinch(); return; }
+        content.classList.remove('is-moving');
+        if (mode === 'pinch' || s < sMin || s > sMax) {
+          mode = null;
+          if (s < sMin || s > sMax) animateTo(clamp(s, sMin, sMax), stage.clientWidth / 2, stage.clientHeight / 2);
+          updateButtons();
+          return;
+        }
+        mode = null;
+        var now = performance.now();
+        if (tap && e.type === 'pointerup' && now - tap.t < 350) {
+          var t = tap; tap = null;
+          if (onTap(t)) return;
+          if (lastTap && now - lastTap.t < 320 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 30) {
+            lastTap = null;
+            animateTo(s < sStart * 1.5 ? sStart * 2.2 : sStart, t.x, t.y);
+            return;
+          }
+          lastTap = { x: t.x, y: t.y, t: now };
+          return;
+        }
+        tap = null;
+        // momentum after a swipe
+        if (track.length > 1 && !reduceMotion) {
+          var f = track[0], l = track[track.length - 1], dt = l.t - f.t;
+          if (dt > 0 && now - l.t < 80) {
+            vel = { x: (l.x - f.x) / dt * 16, y: (l.y - f.y) / dt * 16 };
+            (function glide() {
+              if (!vel) return;
+              vel.x *= 0.93; vel.y *= 0.93;
+              var ox = x, oy = y;
+              x += vel.x; y += vel.y; bounds(); apply();
+              if ((Math.abs(vel.x) > 0.3 || Math.abs(vel.y) > 0.3) && (x !== ox || y !== oy)) anim = requestAnimationFrame(glide);
+              else { vel = null; anim = null; }
+            })();
+          }
+        }
+      }
+      stage.addEventListener('pointerup', end);
+      stage.addEventListener('pointercancel', end);
+      stage.addEventListener('wheel', function (e) {
+        e.preventDefault(); hideHint(); stopAnim();
+        var p = local(e);
+        if (e.ctrlKey) { // trackpad pinch
+          var ns = clamp(s * Math.exp(-e.deltaY * 0.01), sMin, sMax);
+          var px = (p.x - x) / s, py = (p.y - y) / s;
+          s = ns; x = p.x - px * ns; y = p.y - py * ns;
+          updateButtons();
+        } else { x -= e.deltaX; y -= e.deltaY; }
+        bounds(); apply();
+      }, { passive: false });
+    }
+    // a tap on a room (variant with panels): choose it, close, show its panel
+    function onTap(t) {
+      if (!withPanels || !plan) return false;
+      var el = document.elementFromPoint(t.x + stage.getBoundingClientRect().left, t.y + stage.getBoundingClientRect().top);
+      var room = el && el.closest && el.closest('[data-room]');
+      if (!room || !content.contains(room)) return false;
+      var key = room.getAttribute('data-room');
+      if (!plan._lgHasPanel(key)) return false;
+      $$('[data-room]', content).forEach(function (r) { r.classList.toggle('is-active', r === room); });
+      var target = plan;
+      window.setTimeout(function () {
+        target._lgSelect(key, false);
+        requestClose(function () {
+          var panel = target.querySelector('.floorplan_panel') || target;
+          if (lenis) lenis.scrollTo(panel, { offset: -headerOffset(), duration: 1 });
+          else window.scrollTo({ top: panel.getBoundingClientRect().top + window.scrollY - headerOffset(), behavior: reduceMotion ? 'auto' : 'smooth' });
+          var item = target.querySelector('[data-room-item="' + key + '"]');
+          if (item && hasGsap() && !reduceMotion) gsap.fromTo(item, { autoAlpha: 0, y: '0.75em' }, { autoAlpha: 1, y: 0, duration: 0.8, delay: 0.25, ease: 'expo.out' });
+        });
+      }, 180);
+      return true;
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); requestClose(); return; }
+      if (e.target.closest && e.target.closest('button')) { if (e.key !== 'Tab') return; }
+      var step = 80;
+      if (e.key === '+' || e.key === '=') zoomBy(1.4);
+      else if (e.key === '-') zoomBy(1 / 1.4);
+      else if (e.key === 'ArrowLeft') { x += step; bounds(); apply(); }
+      else if (e.key === 'ArrowRight') { x -= step; bounds(); apply(); }
+      else if (e.key === 'ArrowUp') { y += step; bounds(); apply(); }
+      else if (e.key === 'ArrowDown') { y -= step; bounds(); apply(); }
+      else if (e.key === 'Tab') { // keep focus inside
+        var f = [closeBtn, zoomIn, zoomOut].filter(function (b) { return !b.disabled; });
+        var i = f.indexOf(document.activeElement);
+        e.preventDefault();
+        f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+      }
+    }
+    function hideHint() { if (hintEl) hintEl.classList.add('is-hidden'); }
+
+    /* ---- open / close ---- */
+    function open(p, panels, from) {
+      if (isOpen) return;
+      if (!root) build();
+      plan = p; withPanels = panels; returnFocus = from || document.activeElement;
+      var src = p.querySelector('.floorplan_canvas');
+      var ratio = src.offsetWidth && src.offsetHeight ? src.offsetHeight / src.offsetWidth : 2959 / 4086;
+      H0 = Math.round(W0 * ratio);
+      content.innerHTML = '';
+      var clone = src.cloneNode(true);
+      clone.removeAttribute('id');
+      $$('[id]', clone).forEach(function (n) { n.removeAttribute('id'); });
+      $$('img', clone).forEach(function (img) { img.loading = 'eager'; img.removeAttribute('sizes'); img.draggable = false; });
+      $$('[data-room]', clone).forEach(function (r) { r.removeAttribute('tabindex'); r.removeAttribute('role'); r.setAttribute('aria-hidden', 'true'); });
+      clone.style.width = W0 + 'px';
+      content.style.width = W0 + 'px';
+      content.style.height = H0 + 'px';
+      content.appendChild(clone);
+      hintEl.textContent = panels ? 'Swipe om rond te kijken · tik op een zaal' : 'Swipe om rond te kijken · knijp om te zoomen';
+      hintEl.classList.remove('is-hidden');
+      root.hidden = false;
+      isOpen = true;
+      stopScroll();
+      measure();
+      // start: plan fills the height, centred on the selected room (or on the building)
+      var cx = W0 * 0.62, cy = H0 / 2;
+      var active = panels && clone.querySelector('[data-room].is-active');
+      if (active) { cx = (active.offsetLeft + active.offsetWidth / 2) * (W0 / clone.offsetWidth); }
+      setView(sStart, cx, cy);
+      try { history.pushState({ lgFloorplan: true }, ''); pushed = true; } catch (err) { pushed = false; }
+      requestAnimationFrame(function () { root.classList.add('is-open'); closeBtn.focus({ preventScroll: true }); });
+      window.setTimeout(hideHint, 4500);
+    }
+    var afterClose = null;
+    function requestClose(cb) {
+      afterClose = cb || null;
+      if (pushed) { history.back(); } // popstate closes
+      else close();
+    }
+    function close() {
+      if (!isOpen) return;
+      isOpen = false; stopAnim(); vel = null;
+      root.classList.remove('is-open');
+      startScroll();
+      var done = function () { if (!isOpen) { root.hidden = true; content.innerHTML = ''; } };
+      window.setTimeout(done, reduceMotion ? 0 : 350);
+      var cb = afterClose; afterClose = null;
+      if (cb) cb();
+      else if (returnFocus && returnFocus.focus) returnFocus.focus({ preventScroll: true });
+    }
+    return { open: open };
+  })();
 
   /* ------------------------------------------------------------------ *
    * Agenda: hide events that have ended, cap the number shown,
