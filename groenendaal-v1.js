@@ -225,6 +225,15 @@
         lastFocus = document.activeElement;
         stopScroll();
         if (animate) {
+          if (isPhone) {
+            // phones: the panel is there at once, only its contents come in
+            tl = gsap.timeline();
+            tl.set(menu, { autoAlpha: 1, clipPath: 'none' })
+              .fromTo(links, { y: '0.6em', autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.7, ease: 'expo.out', stagger: 0.04 }, 0.02);
+            if (visual) tl.fromTo(visual, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.5, ease: 'power2.out' }, 0.05);
+            if (rest.length) tl.fromTo(rest, { autoAlpha: 0, y: '0.4em' }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'expo.out', stagger: 0.05 }, 0.2);
+            tl.add(function () { gsap.set(menu, { clearProps: 'clipPath' }); gsap.set(rest, { clearProps: 'transform' }); });
+          } else {
           // the panel unrolls from under the header, then the links rise in one by one
           tl = gsap.timeline({ defaults: { ease: 'expo.inOut' } });
           tl.set(menu, { autoAlpha: 1 })
@@ -235,7 +244,7 @@
             .fromTo(visual.querySelectorAll('img'), { scale: 1.08 }, { scale: 1, duration: 1.4, ease: 'expo.out' }, 0.18);
           if (rest.length) tl.fromTo(rest, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.8, ease: 'power2.out', stagger: 0.08 }, 0.8);
           tl.add(function () { gsap.set(menu, { clearProps: 'clipPath' }); });
-          if (isPhone) tl.timeScale(1.5);
+          }
         }
         var first = menu.querySelector('[data-menu-link]') || menu.querySelector('a, button');
         if (first) first.focus({ preventScroll: true });
